@@ -1,0 +1,1546 @@
+local Rayfield = loadstring(game:HttpGet('https://sirius.menu/rayfield'))()
+
+local Window = Rayfield:CreateWindow({
+   Name = "Anime Guardian Sub-Script | Kero:33",
+   LoadingTitle = "MOEWTIE",
+   LoadingSubtitle = "Made by Kero :333",
+   ConfigurationSaving = {
+      Enabled = true,
+      FolderName = "AnimeGuardianSub_V4",
+      FileName = "KeroConfig"
+   },
+   KeySystem = false,
+})
+
+-- =============================================
+-- VARIABLES & SERVICES
+-- =============================================
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TeleportService = game:GetService("TeleportService")
+local RunService = game:GetService("RunService")
+local LocalPlayer = Players.LocalPlayer
+
+-- Lobby Variables
+local defaultStages = {"City of Shattered Frost", "Priestella", "Roswaal Mansion"}
+local selectedStage = defaultStages[1]
+local isFriendOnly = true
+local isAutoHosting = false
+local hostDelay = 0
+
+-- Ancient Floor Variables
+local isAutoAncientMax = false
+local isAutoAncientCustom = false
+local customAncientFloor = 1
+
+-- Restart Variables
+local targetCoins = 0
+local targetDio = 0
+local targetWave = 0
+local isAutoRestart = false
+
+-- Teleport Variables
+local isAutoBeherit = false
+local targetBeherit = 0
+local isAutoAncient = false
+local targetAncient = 0
+local isAutoDioTeleport = false
+local targetDioTeleport = 0
+
+-- Shop Variables
+local isAutoBuyCapsule = false
+local buyCapsuleAmount = 1
+local isAutoOpenCapsule = false
+local openCapsuleAmount = 1
+local isAutoBuyChristmas = false
+local buyChristmasAmount = 1
+local isAutoOpenChristmas = false
+local openChristmasAmount = 1
+
+-- Banner Variables
+local selectedBanner = "OPMBanner"
+local summonAmount = 1
+local isAutoSummon = false
+
+-- Modifier Variables
+local isAutoBuy = false
+local targetBuyWave = 0
+local prioritySlot1 = "Golden Tribute"
+local prioritySlot2 = "Power Surge"
+local prioritySlot3 = "Saiya"
+local prioritySlot4 = "Time Snare"
+local modifierList = {"None", "Golden Tribute", "Power Surge", "Saiya", "Time Snare"}
+
+-- Guild War Variables
+local isAutoBuyStageShop = false
+local ssPriorities = {"None", "None", "None"}
+local stageShopItems = {"None", "Unlock farm units", "Unlock buff units", "Summon Kamish"}
+local isAutoCollectPhantomSkull = false
+
+local isAutoPersonalUpgrade = false
+local targetPUWave = 0
+local puPriorities = {"None", "None", "None", "None", "None", "None", "None", "None"}
+local personalUpgradeItems = {
+    "None",
+    "+1 Base Stock Health (Max and Current)",
+    "+1 Guild Points Drop From Defeat Boss Enemy",
+    "+1 Max Placement",
+    "+1 Multiple Hits",
+    "+10% Monarch Coins Drop From Defeat Enemy",
+    "+10% Yen Per Wave",
+    "-5% Skill Cooldown"
+}
+
+-- Auto Play Variables
+local isAutoPlay = false
+local targetWaypoint = 1
+local placementRadius = 15
+local actionDelay = 0.5
+local upgradeDelay = 0.5
+local placePriorities = {0, 0, 0, 0, 0, 0}
+local upgradePriorities = {0, 0, 0, 0, 0, 0}
+local isAutoMiddleMap = false
+
+local isPlaguebloomSpam = false
+local targetPBSMoney = 0
+local pbSpamCount = 1
+local isSpammingActive = false
+
+-- Card Select Variables
+local isAutoCardSelect = false
+local allCardsList = {
+    "+1 Base Health",
+    "+1% Max Health Damage",
+    "+10 Multi Hit but +100% SPA",
+    "+100% Monarch Coins bonus but enemy gain x2.5...",
+    "+100,000 Yen",
+    "+100,000 Yen Cap",
+    "+15% RNG",
+    "+200,000 Yen Cap",
+    "+25% Increase Guild Points",
+    "+45% Unit's Max Health",
+    "+5 Multi Hit but -50% RNG",
+    "+5% Health Damage",
+    "+50% Damage",
+    "-10% SPA",
+    "-10% Upgrade Price",
+    "1.05x Yen Income",
+    "Base Max Health",
+    "Damage mirror back to enemies 100%",
+    "Fast Army",
+    "Frequent Army",
+    "Grant 2,500 Monarch coin but +25% SPA",
+    "More Hits",
+    "No limit",
+    "Player Speed",
+    "Regen Base Health",
+    "Skill cooldown -1%",
+    "Upon killing boss will gain +1 Guild Point",
+    "Yen Boost",
+    "+1 Max Placement",
+    "+1 Multiple Hit"
+}
+-- Per-card config: { [cardName] = {priority=0, limit=0} }
+local cardConfig = {}
+for _, name in ipairs(allCardsList) do
+    cardConfig[name] = { priority = 0, limit = 0 }
+end
+
+-- =============================================
+-- HELPER FUNCTIONS
+-- =============================================
+
+local function cleanNumber(str)
+    if not str then return 0 end
+    local cleanStr = string.gsub(str, "%D", "") 
+    return tonumber(cleanStr) or 0
+end
+
+local function getCardGameCount(cardName)
+    local modData = workspace:FindFirstChild("ModifierCardsData")
+    if modData then
+        local cardData = modData:FindFirstChild(cardName)
+        if cardData then
+            local countVal = cardData:FindFirstChild("Count")
+            if countVal then
+                return countVal.Value
+            end
+        end
+    end
+    return 0
+end
+
+local function getPlayerMoney()
+    local yenData = LocalPlayer:FindFirstChild("GameData") and LocalPlayer.GameData:FindFirstChild("Yen")
+    if yenData then
+        return yenData.Value
+    end
+    return 0
+end
+
+local function getEquippedUnits()
+    local units = {}
+    local unitsFrame = LocalPlayer.PlayerGui:FindFirstChild("Main")
+                        and LocalPlayer.PlayerGui.Main:FindFirstChild("UnitBar")
+                        and LocalPlayer.PlayerGui.Main.UnitBar:FindFirstChild("UnitsFrame")
+                        and LocalPlayer.PlayerGui.Main.UnitBar.UnitsFrame:FindFirstChild("UnitsSlot")
+
+    if unitsFrame then
+        for i = 1, 6 do
+            local slot = unitsFrame:FindFirstChild("unit" .. i)
+            if slot then
+                local unitName = nil
+                local uuid = nil
+                local price = 0
+                
+                -- Tìm StringValue chứa tên Unit và UUID (Value)
+                for _, child in ipairs(slot:GetChildren()) do
+                    if child:IsA("StringValue") and child.Name ~= "Lock" and child.Name ~= "Empty" and child.Name ~= "unit" and child.Name ~= "traits" then
+                        unitName = child.Name
+                        uuid = child.Value
+                        break
+                    end
+                end
+                
+                if unitName and uuid then
+                    for _, descendant in ipairs(slot:GetDescendants()) do
+                        if descendant.Name == "yen" and descendant:IsA("TextLabel") then
+                            price = cleanNumber(descendant.Text)
+                            break
+                        end
+                    end
+                    
+                    table.insert(units, {
+                        slotNum = i,
+                        uuid = uuid,
+                        name = unitName,
+                        price = price
+                    })
+                end
+            end
+        end
+    end
+    return units
+end
+
+local function getPlacedUnitsInfo()
+    local placed = {}
+    local unitServer = workspace:FindFirstChild("Ground") 
+                       and workspace.Ground:FindFirstChild("unitServer") 
+                       and workspace.Ground.unitServer:FindFirstChild(LocalPlayer.Name .. " (UNIT)")
+                       
+    if unitServer then
+        -- Count total placements
+        local maxFolder = unitServer:FindFirstChild("PLACEMENTFOLDER")
+        local globalPlacements = {}
+        
+        if maxFolder then
+            for _, folder in ipairs(maxFolder:GetChildren()) do
+                local uName = string.gsub(folder.Name, " PLACEMENT$", "")
+                local cur = folder:FindFirstChild("placement") and folder.placement.Value or 0
+                local mx = folder:FindFirstChild("maxplacement") and folder.maxplacement.Value or 0
+                globalPlacements[uName] = {current = cur, max = mx}
+            end
+        end
+        
+        -- Get specific units
+        for _, obj in ipairs(unitServer:GetChildren()) do
+            if obj.Name ~= "PLACEMENTFOLDER" then
+                local upgrade = obj:FindFirstChild("Upgrade") and obj.Upgrade.Value or 0
+                local maxUpgrade = obj:FindFirstChild("MaxUpgrade") and obj.MaxUpgrade.Value or 0
+                local priceUpgrade = obj:FindFirstChild("PriceUpgrade") and obj.PriceUpgrade.Value or 0
+                
+                table.insert(placed, {
+                    instanceName = obj.Name,
+                    unitName = string.gsub(obj.Name, " %%d+$", ""),
+                    upgrade = upgrade,
+                    maxUpgrade = maxUpgrade,
+                    priceUpgrade = priceUpgrade,
+                    model = obj
+                })
+            end
+        end
+        
+        return placed, globalPlacements
+    end
+    return placed, {}
+end
+
+local function getTargetWaypointPart(waypointNum)
+    local main = workspace:FindFirstChild("Main")
+    if not main then return nil end
+    
+    if isAutoMiddleMap then
+        local wp2 = main:FindFirstChild("Waypoints 2")
+        if wp2 then
+            local wp19 = wp2:FindFirstChild("19")
+            if wp19 then return wp19 end
+        end
+    end
+    
+    local wpStr = tostring(waypointNum)
+    for _, child in ipairs(main:GetChildren()) do
+        if string.match(child.Name, "^Waypoints") then
+            local wp = child:FindFirstChild(wpStr)
+            if wp then return wp end
+        end
+    end
+    return nil
+end
+
+local function getValidPlacementCFrame(waypointNum)
+    local targetWP = getTargetWaypointPart(waypointNum)
+    if not targetWP then return nil end
+    
+    for i = 1, 30 do
+        local angle = math.random(0, 360)
+        local rad = math.rad(angle)
+        local distance = math.random(3, placementRadius)
+        local offsetX = math.cos(rad) * distance
+        local offsetZ = math.sin(rad) * distance
+        
+        local wpPos = targetWP.Position
+        local targetPos = Vector3.new(wpPos.X + offsetX, wpPos.Y + 30, wpPos.Z + offsetZ)
+        
+        local rayOrigin = targetPos
+        local rayDirection = Vector3.new(0, -60, 0)
+        local raycastParams = RaycastParams.new()
+        
+        raycastParams.FilterDescendantsInstances = {
+            LocalPlayer.Character,
+            workspace:FindFirstChild("Ground"),
+            workspace:FindFirstChild("Enemies"),
+            workspace:FindFirstChild("Enemy")
+        }
+        raycastParams.FilterType = Enum.RaycastFilterType.Exclude
+        
+        local rayResult = workspace:Raycast(rayOrigin, rayDirection, raycastParams)
+        if rayResult and rayResult.Instance then
+            local hitName = string.lower(rayResult.Instance.Name)
+            if not string.find(hitName, "path") and not string.find(hitName, "road") then
+                return CFrame.new(rayResult.Position.X, rayResult.Position.Y, rayResult.Position.Z)
+            end
+        end
+    end
+    
+    return nil
+end
+
+local function getDisplayedCards()
+    local found = {}
+    local cardVoteGui = LocalPlayer.PlayerGui:FindFirstChild("CardVote")
+    if not cardVoteGui then return found end
+    local frame = cardVoteGui:FindFirstChild("Frame")
+    if not frame then return found end
+    local inset = frame:FindFirstChild("Inset")
+    if not inset then return found end
+    local scroll = inset:FindFirstChild("Sctroll")
+    if not scroll then return found end
+    
+    for _, child in ipairs(scroll:GetChildren()) do
+        if child:IsA("GuiObject") and child.Visible and cardConfig[child.Name] then
+            table.insert(found, child.Name)
+        end
+    end
+    return found
+end
+
+local function getAvailableStages()
+    local list = {}
+    local stagesFolder = LocalPlayer:WaitForChild("Stages", 3) 
+    if stagesFolder then
+        for _, stageObj in ipairs(stagesFolder:GetChildren()) do
+            table.insert(list, stageObj.Name)
+        end
+    end
+    if #list == 0 then return defaultStages end
+    table.sort(list)
+    return list
+end
+
+local function getMyMoney()
+    local mainGui = LocalPlayer.PlayerGui:FindFirstChild("Main")
+    if mainGui then
+        local unitBar = mainGui:FindFirstChild("UnitBar")
+        if unitBar then
+            local dataFrame = unitBar:FindFirstChild("DataFrame")
+            if dataFrame then
+                local coinsLabel = dataFrame:FindFirstChild("Coins")
+                if coinsLabel then return cleanNumber(coinsLabel.Text) end
+            end
+        end
+    end
+    return 0
+end
+
+local function getModifierPrice(modName)
+    local npcShop = LocalPlayer.PlayerGui:FindFirstChild("Npc_Shop")
+    if npcShop then
+        local modShop = npcShop:FindFirstChild("ModifierShop")
+        if modShop then
+            local inset = modShop:FindFirstChild("Inset")
+            if inset then
+                local scroll = inset:FindFirstChild("ScrollingFrame")
+                if scroll then
+                    local item = scroll:FindFirstChild(modName)
+                    if item then
+                        local priceLabel = item:FindFirstChild("PriceText")
+                        if priceLabel then return cleanNumber(priceLabel.Text) end
+                    end
+                end
+            end
+        end
+    end
+    return 999999999 
+end
+
+local function getCurrentWave()
+    if LocalPlayer.PlayerGui:FindFirstChild("GUI") then
+        local gui = LocalPlayer.PlayerGui.GUI
+        if gui:FindFirstChild("BaseFrame") and gui.BaseFrame:FindFirstChild("Wave") then
+            -- Normal stage wave format usually "1" or similar
+            return cleanNumber(gui.BaseFrame.Wave.Text)
+        elseif gui:FindFirstChild("castle_kingdom_monarch_health") and gui.castle_kingdom_monarch_health:FindFirstChild("Wave") then
+            -- Guild war format: "Wave: 1 | ..."
+            local text = gui.castle_kingdom_monarch_health.Wave.Text
+            local waveMatch = string.match(text, "Wave:%s*(%d+)")
+            if waveMatch then
+                return tonumber(waveMatch) or 0
+            end
+            return cleanNumber(text)
+        end
+    end
+    return 0
+end
+
+local function getAncientMaxFloor()
+    local stages = LocalPlayer:FindFirstChild("Stages")
+    if stages then
+        local ancientFolder = stages:FindFirstChild("The Lost Ancient World")
+        if ancientFolder then
+            local floorVal = ancientFolder:FindFirstChild("Floor")
+            if floorVal then
+                return tonumber(floorVal.Value) or 1
+            end
+        end
+    end
+    return 1
+end
+
+local function getBannerList()
+    local list = {}
+    local profileData = LocalPlayer:FindFirstChild("ProfileData")
+    if profileData then
+        local summonPity = profileData:FindFirstChild("SummonPity")
+        if summonPity then
+            for _, item in pairs(summonPity:GetChildren()) do
+                table.insert(list, item.Name)
+            end
+        end
+    end
+    if #list == 0 then return {"OPMBanner"} end
+    table.sort(list)
+    return list
+end
+
+-- =============================================
+-- TAB 1: LOBBY MANAGER
+-- =============================================
+local LobbyTab = Window:CreateTab("Lobby Manager", 4483362458)
+
+LobbyTab:CreateSection("Normal Room Settings")
+local StageDropdown = LobbyTab:CreateDropdown({
+   Name = "Select Stage",
+   Options = getAvailableStages(),
+   CurrentOption = {selectedStage},
+   Flag = "Lobby_Stage",
+   Callback = function(Option) selectedStage = Option[1] end,
+})
+LobbyTab:CreateButton({
+   Name = "Refresh List",
+   Callback = function()
+       local newStages = getAvailableStages()
+       StageDropdown:Refresh(newStages, true)
+       Rayfield:Notify({Title="Updated", Content="Found "..#newStages.." stages.", Duration=2})
+   end,
+})
+LobbyTab:CreateToggle({Name="Friend Only", CurrentValue=true, Flag="Lobby_FriendOnly", Callback=function(V) isFriendOnly=V end})
+
+LobbyTab:CreateSection("Automation (Normal)")
+LobbyTab:CreateToggle({Name="Auto Host", CurrentValue=false, Flag="Lobby_AutoHost", Callback=function(V) isAutoHosting=V end})
+LobbyTab:CreateSlider({Name="Start Delay (Seconds)", Range={0, 30}, Increment=1, Suffix="s", CurrentValue=0, Flag="Lobby_StartDelay", Callback=function(V) hostDelay=V end})
+
+LobbyTab:CreateSection("Ancient Floor")
+LobbyTab:CreateToggle({Name="Auto Host Ancient (Max Floor)", CurrentValue=false, Flag="Lobby_AutoAncientMax", Callback=function(V) isAutoAncientMax=V end})
+LobbyTab:CreateLabel("Custom Ancient Floor | USE AT YOUR OWN RISK")
+LobbyTab:CreateInput({Name="Put Ur Floor Number", PlaceholderText="e.g. 4000", Flag="Lobby_CustomFloorNum", Callback=function(T) customAncientFloor=tonumber(T) or 1 end})
+LobbyTab:CreateToggle({Name="Auto Host Custom Floor", CurrentValue=false, Flag="Lobby_AutoAncientCustom", Callback=function(V) isAutoAncientCustom=V end})
+
+-- =============================================
+-- TAB 2: IN-GAME MANAGER
+-- =============================================
+local GameTab = Window:CreateTab("In-Game Manager", 4483362458)
+
+GameTab:CreateSection("Modifier Shop")
+GameTab:CreateToggle({Name="Auto Buy Modifiers", CurrentValue=false, Flag="Shop_AutoBuy", Callback=function(V) isAutoBuy=V end})
+GameTab:CreateInput({Name="Min Wave to Buy", PlaceholderText="0", Flag="Shop_MinWave", Callback=function(T) targetBuyWave=tonumber(T) or 0 end})
+GameTab:CreateLabel("Priority Order:")
+GameTab:CreateDropdown({Name="Priority 1", Options=modifierList, CurrentOption={"Golden Tribute"}, Flag="P1", Callback=function(O) prioritySlot1=O[1] end})
+GameTab:CreateDropdown({Name="Priority 2", Options=modifierList, CurrentOption={"Power Surge"}, Flag="P2", Callback=function(O) prioritySlot2=O[1] end})
+GameTab:CreateDropdown({Name="Priority 3", Options=modifierList, CurrentOption={"Saiya"}, Flag="P3", Callback=function(O) prioritySlot3=O[1] end})
+GameTab:CreateDropdown({Name="Priority 4", Options=modifierList, CurrentOption={"Time Snare"}, Flag="P4", Callback=function(O) prioritySlot4=O[1] end})
+
+GameTab:CreateSection("Auto Restart")
+GameTab:CreateToggle({Name="Auto Restart", CurrentValue=false, Flag="Restart_Master", Callback=function(V) isAutoRestart=V end})
+GameTab:CreateInput({Name="Target Coins", PlaceholderText="0", Flag="Restart_Coins", Callback=function(T) targetCoins=tonumber(T) or 0 end})
+GameTab:CreateInput({Name="Target Dio Present", PlaceholderText="0", Flag="Restart_Dio", Callback=function(T) targetDio=tonumber(T) or 0 end})
+GameTab:CreateInput({Name="Target Wave", PlaceholderText="0", Flag="Restart_Wave", Callback=function(T) targetWave=tonumber(T) or 0 end})
+local StatusLabel = GameTab:CreateLabel("Status: Waiting...")
+
+GameTab:CreateSection("Auto Teleport (Return to Lobby)")
+GameTab:CreateToggle({Name="TP on Beherit", CurrentValue=false, Flag="TP_Beherit", Callback=function(V) isAutoBeherit=V end})
+GameTab:CreateInput({Name="Target Beherit", PlaceholderText="Amount", Flag="TP_Beherit_Num", Callback=function(T) targetBeherit=tonumber(T) or 0 end})
+GameTab:CreateToggle({Name="TP on Ancient", CurrentValue=false, Flag="TP_Ancient", Callback=function(V) isAutoAncient=V end})
+GameTab:CreateInput({Name="Target Ancient", PlaceholderText="Amount", Flag="TP_Ancient_Num", Callback=function(T) targetAncient=tonumber(T) or 0 end})
+GameTab:CreateToggle({Name="TP on Dio Present", CurrentValue=false, Flag="TP_Dio", Callback=function(V) isAutoDioTeleport=V end})
+GameTab:CreateInput({Name="Target Dio Present", PlaceholderText="Amount", Flag="TP_Dio_Num", Callback=function(T) targetDioTeleport=tonumber(T) or 0 end})
+local TeleportLabel = GameTab:CreateLabel("Inventory: Waiting...")
+
+-- =============================================
+-- TAB 3: SHOP MANAGER
+-- =============================================
+local ShopTab = Window:CreateTab("Shop Manager", 4483362458)
+
+ShopTab:CreateSection("Ragna Capsule")
+ShopTab:CreateInput({Name="Buy Amount", PlaceholderText="1", Flag="Ragna_BuyNum", Callback=function(T) buyCapsuleAmount=tonumber(T) or 1 end})
+ShopTab:CreateToggle({Name="Auto Buy (Loop 1s)", CurrentValue=false, Flag="Ragna_AutoBuy", Callback=function(V) isAutoBuyCapsule=V end})
+ShopTab:CreateInput({Name="Open Amount", PlaceholderText="1", Flag="Ragna_OpenNum", Callback=function(T) openCapsuleAmount=tonumber(T) or 1 end})
+ShopTab:CreateToggle({Name="Auto Open (Loop 1s)", CurrentValue=false, Flag="Ragna_AutoOpen", Callback=function(V) isAutoOpenCapsule=V end})
+
+ShopTab:CreateSection("Christmas Capsule")
+ShopTab:CreateInput({Name="Buy Amount", PlaceholderText="1", Flag="Chris_BuyNum", Callback=function(T) buyChristmasAmount=tonumber(T) or 1 end})
+ShopTab:CreateToggle({Name="Auto Buy (Loop 1s)", CurrentValue=false, Flag="Chris_AutoBuy", Callback=function(V) isAutoBuyChristmas=V end})
+ShopTab:CreateInput({Name="Open Amount", PlaceholderText="1", Flag="Chris_OpenNum", Callback=function(T) openChristmasAmount=tonumber(T) or 1 end})
+ShopTab:CreateToggle({Name="Auto Open (Loop 1s)", CurrentValue=false, Flag="Chris_AutoOpen", Callback=function(V) isAutoOpenChristmas=V end})
+
+-- =============================================
+-- TAB 4: BANNER MANAGER
+-- =============================================
+local BannerTab = Window:CreateTab("Banner Manager", 4483362458)
+BannerTab:CreateSection("Summon Settings")
+local BannerDropdown = BannerTab:CreateDropdown({
+   Name = "Select Banner",
+   Options = getBannerList(),
+   CurrentOption = {selectedBanner},
+   Flag = "Banner_Select",
+   Callback = function(Option) selectedBanner = Option[1] end,
+})
+BannerTab:CreateButton({
+   Name = "Refresh Banner List",
+   Callback = function()
+       local newBanners = getBannerList()
+       BannerDropdown:Refresh(newBanners, true)
+       Rayfield:Notify({Title="Updated", Content="Found "..#newBanners.." banners.", Duration=2})
+   end,
+})
+BannerTab:CreateInput({Name="Summon Amount", PlaceholderText="1", Flag="Banner_Amount", Callback=function(T) summonAmount=tonumber(T) or 1 end})
+BannerTab:CreateToggle({Name="Auto Summon (0.1s)", CurrentValue=false, Flag="Banner_AutoSummon", Callback=function(V) isAutoSummon=V end})
+
+-- =============================================
+-- TAB 5: CARD SELECT
+-- =============================================
+local CardTab = Window:CreateTab("Card Select", 4483362458)
+
+CardTab:CreateSection("Guild War")
+CardTab:CreateToggle({
+    Name = "Auto Card Vote",
+    CurrentValue = false,
+    Flag = "Card_AutoVote",
+    Callback = function(V) isAutoCardSelect = V end,
+})
+local CardStatusLabel = CardTab:CreateLabel("Status: Idle")
+
+for idx, cardName in ipairs(allCardsList) do
+    CardTab:CreateSection(cardName)
+    CardTab:CreateInput({
+        Name = "Priority (0=Off, 1=Highest)",
+        PlaceholderText = "0",
+        Flag = "Card_P_" .. idx,
+        Callback = function(T)
+            cardConfig[cardName].priority = tonumber(T) or 0
+        end,
+    })
+    CardTab:CreateInput({
+        Name = "Limit (max picks, 0=off)",
+        PlaceholderText = "0",
+        Flag = "Card_L_" .. idx,
+        Callback = function(T)
+            cardConfig[cardName].limit = tonumber(T) or 0
+        end,
+    })
+end
+
+-- =============================================
+-- TAB 5.5: GUILD WAR MANAGER
+-- =============================================
+local GuildWarTab = Window:CreateTab("Guild War", 4483362458)
+
+GuildWarTab:CreateSection("Phantom Skull")
+GuildWarTab:CreateToggle({Name="Auto Collect Phantom Skull", CurrentValue=false, Flag="GW_AutoPhantomSkull", Callback=function(V) isAutoCollectPhantomSkull=V end})
+
+GuildWarTab:CreateSection("Stage Shop")
+GuildWarTab:CreateToggle({Name="Auto Stage Shop", CurrentValue=false, Flag="GW_AutoStageShop", Callback=function(V) isAutoBuyStageShop=V end})
+for i = 1, 3 do
+    GuildWarTab:CreateDropdown({
+        Name = "Priority " .. i,
+        Options = stageShopItems,
+        CurrentOption = {"None"},
+        Flag = "GW_SS_P" .. i,
+        Callback = function(Option) ssPriorities[i] = Option[1] end,
+    })
+end
+
+GuildWarTab:CreateSection("Personal Upgrade")
+GuildWarTab:CreateToggle({Name="Auto Personal Upgrade", CurrentValue=false, Flag="GW_AutoPersonalUpg", Callback=function(V) isAutoPersonalUpgrade=V end})
+GuildWarTab:CreateInput({Name="Auto Buy At Wave", PlaceholderText="0", Flag="GW_PUWave", Callback=function(T) targetPUWave=tonumber(T) or 0 end})
+for i = 1, 8 do
+    GuildWarTab:CreateDropdown({
+        Name = "Priority " .. i,
+        Options = personalUpgradeItems,
+        CurrentOption = {"None"},
+        Flag = "GW_PU_P" .. i,
+        Callback = function(Option) puPriorities[i] = Option[1] end,
+    })
+end
+
+
+-- =============================================
+-- TAB 6: AUTO PLAY SETTING
+-- =============================================
+local AutoTab = Window:CreateTab("Auto Play Setting", 4483362458)
+AutoTab:CreateSection("Auto Play Control")
+AutoTab:CreateToggle({
+   Name = "Enable Auto Play",
+   CurrentValue = false,
+   Flag = "AutoPlay_Toggle",
+   Callback = function(Value)
+      isAutoPlay = Value    
+   end,
+})
+local AutoStatusLabel = AutoTab:CreateLabel("Status: Waiting...")
+
+AutoTab:CreateSection("Placement Settings")
+local wpOptions = {}
+for i = 1, 60 do table.insert(wpOptions, tostring(i)) end
+
+AutoTab:CreateDropdown({
+   Name = "Target Waypoint",
+   Options = wpOptions,
+   CurrentOption = {"1"},
+   Flag = "Auto_TargetWP",
+   Callback = function(Option)
+      targetWaypoint = tonumber(type(Option) == "table" and Option[1] or Option) or 1
+   end,
+})
+
+local slotOptions = {"None", "Slot 1", "Slot 2", "Slot 3", "Slot 4", "Slot 5", "Slot 6"}
+for i = 1, 6 do
+    AutoTab:CreateDropdown({
+       Name = "Place Priority " .. i,
+       Options = slotOptions,
+       CurrentOption = {"None"},
+       Flag = "Auto_PlacePriority_" .. i,
+       Callback = function(Option)
+          local sel = type(Option) == "table" and Option[1] or Option
+          if not sel or sel == "None" then
+              placePriorities[i] = 0
+          else
+              placePriorities[i] = tonumber(string.match(tostring(sel), "%d+")) or 0
+          end
+       end,
+    })
+end
+
+for i = 1, 6 do
+    AutoTab:CreateDropdown({
+       Name = "Upgrade Priority " .. i,
+       Options = slotOptions,
+       CurrentOption = {"None"},
+       Flag = "Auto_Priority_" .. i,
+       Callback = function(Option)
+          local sel = type(Option) == "table" and Option[1] or Option
+          if not sel or sel == "None" then
+              upgradePriorities[i] = 0
+          else
+              upgradePriorities[i] = tonumber(string.match(tostring(sel), "%d+")) or 0
+          end
+       end,
+    })
+end
+
+AutoTab:CreateSlider({
+   Name = "Max Placement Radius",
+   Range = {5, 80},
+   Increment = 1,
+   CurrentValue = 15,
+   Flag = "Auto_Radius",
+   Callback = function(Value)
+      placementRadius = Value
+   end,
+})
+
+AutoTab:CreateSlider({
+   Name = "Action Delay (s)",
+   Range = {0.1, 3},
+   Increment = 0.1,
+   CurrentValue = 0.5,
+   Flag = "Auto_Delay",
+   Callback = function(Value)
+      actionDelay = Value
+   end,
+})
+
+AutoTab:CreateSection("PlagueBloom Spam (MUST HAVE PLAGUEBLOOM SCEPTER)")
+AutoTab:CreateToggle({
+   Name = "Auto Spam Plaguebloom Place & Sell",
+   CurrentValue = false,
+   Flag = "Auto_PBS_Toggle",
+   Callback = function(Value)
+      isPlaguebloomSpam = Value
+   end,
+})
+AutoTab:CreateInput({
+   Name = "Spam If Money Below",
+   PlaceholderText = "1000",
+   Flag = "Auto_PBS_Money",
+   Callback = function(Text)
+      targetPBSMoney = tonumber(Text) or 0
+   end,
+})
+AutoTab:CreateInput({
+   Name = "Spam Amount",
+   PlaceholderText = "1",
+   Flag = "Auto_PBS_Amount",
+   Callback = function(Text)
+      pbSpamCount = tonumber(Text) or 1
+   end,
+})
+
+AutoTab:CreateSection("For Guild War")
+AutoTab:CreateToggle({
+   Name = "Auto Place At The Middle Map",
+   CurrentValue = false,
+   Flag = "Auto_MiddleMap",
+   Callback = function(Value)
+      isAutoMiddleMap = Value
+   end,
+})
+
+-- =============================================
+-- TAB 7: SETTINGS
+-- =============================================
+local SettingsTab = Window:CreateTab("Settings", 4483362458)
+SettingsTab:CreateSection("Performance & UI")
+
+local descConn
+local isFPSBoost = false
+local isHideUser = false
+
+SettingsTab:CreateToggle({
+   Name = "FPS Boost",
+   CurrentValue = false,
+   Flag = "Set_MegaFPS",
+   Callback = function(Value)
+      isFPSBoost = Value
+      if Value then
+          pcall(function()
+              settings().Rendering.QualityLevel = Enum.QualityLevel.Level01
+              local Lighting = game:GetService("Lighting")
+              Lighting.GlobalShadows = false
+              Lighting.FogEnd = 1e10
+              Lighting.EnvironmentDiffuseScale = 0
+              Lighting.EnvironmentSpecularScale = 0
+              Lighting.ClockTime = 14
+              
+              if sethiddenproperty then
+                  pcall(function() sethiddenproperty(Lighting, "Technology", Enum.Technology.Compatibility) end)
+              end
+              
+              for _, v in ipairs(Lighting:GetDescendants()) do
+                  if v:IsA("PostEffect") or v:IsA("Atmosphere") or v:IsA("Sky") then
+                      v:Destroy()
+                  end
+              end
+
+              local function processObj(v)
+                  if v:IsA("BasePart") then
+                      v.Material = Enum.Material.SmoothPlastic
+                      v.Reflectance = 0
+                  elseif v:IsA("Decal") or v:IsA("Texture") then
+                      v.Transparency = 1
+                  elseif v:IsA("ParticleEmitter") or v:IsA("Fire") or v:IsA("Smoke") or v:IsA("Sparkles") or v:IsA("Beam") or v:IsA("Trail") then
+                      v.Enabled = false
+                  end
+              end
+
+              for _, v in ipairs(workspace:GetDescendants()) do
+                  pcall(processObj, v)
+              end
+
+              if not descConn then
+                  descConn = workspace.DescendantAdded:Connect(function(v)
+                      task.defer(function() pcall(processObj, v) end)
+                  end)
+              end
+          end)
+          Rayfield:Notify({Title="FPS Boost", Content="All optimizations & Anti-Lag applied!", Duration=3})
+      else
+          if descConn then
+              descConn:Disconnect()
+              descConn = nil
+          end
+      end
+   end,
+})
+
+SettingsTab:CreateToggle({
+   Name = "Hide User",
+   CurrentValue = false,
+   Flag = "Set_HideUser",
+   Callback = function(Value)
+        isHideUser = Value
+   end,
+})
+
+SettingsTab:CreateToggle({
+   Name = "White Screen (AFK Mode)",
+   CurrentValue = false,
+   Flag = "Set_WhiteScreen",
+   Callback = function(Value)
+      RunService:Set3dRenderingEnabled(not Value)
+      if Value then Rayfield:Notify({Title="AFK Mode", Content="3D Rendering Disabled", Duration=3}) else Rayfield:Notify({Title="Active Mode", Content="3D Rendering Enabled", Duration=3}) end
+   end,
+})
+
+SettingsTab:CreateToggle({
+   Name = "Hide Game UI",
+   CurrentValue = false,
+   Flag = "Set_HideGameUI",
+   Callback = function(Value)
+      local gui = LocalPlayer.PlayerGui:FindFirstChild("GUI") or LocalPlayer.PlayerGui:FindFirstChild("Main")
+      if gui then gui.Enabled = not Value end
+      local hotbar = LocalPlayer.PlayerGui:FindFirstChild("Hotbar")
+      if hotbar then hotbar.Enabled = not Value end
+   end,
+})
+SettingsTab:CreateSection("Hub Settings")
+SettingsTab:CreateKeybind({Name = "Toggle Hub Keybind", CurrentKeybind = "RightControl", HoldToInteract = false, Flag = "Set_Keybind", Callback = function(Keybind) end})
+SettingsTab:CreateButton({Name = "Destroy UI (Unload)", Callback = function() Rayfield:Destroy() end})
+
+-- =============================================
+-- LOGIC LOOPS
+-- =============================================
+
+-- 1. Auto Host
+task.spawn(function()
+    while true do
+        if isAutoHosting then
+            local RoomFunction = ReplicatedStorage:FindFirstChild("Remote") and ReplicatedStorage.Remote:FindFirstChild("RoomFunction")
+            if RoomFunction then
+                pcall(function()
+                    local args = { [1] = "host", [2] = { ["stage"] = selectedStage, ["friendOnly"] = isFriendOnly } }
+                    RoomFunction:InvokeServer(unpack(args))
+                    task.wait(1.5 + hostDelay)
+                    RoomFunction:InvokeServer("start")
+                end)
+                task.wait(3)
+            end
+        end
+        task.wait(1)
+    end
+end)
+
+-- 2. Auto Host Ancient (UPDATED LOGIC)
+task.spawn(function()
+    while true do
+        if isAutoAncientMax then
+            local CreatePortal = ReplicatedStorage:FindFirstChild("PlayMode") 
+                                 and ReplicatedStorage.PlayMode:FindFirstChild("Events") 
+                                 and ReplicatedStorage.PlayMode.Events:FindFirstChild("CreatingPortal")
+
+            if CreatePortal then
+                pcall(function()
+                    local maxF = getAncientMaxFloor()
+                    
+                    local hostArgs = {
+                        [1] = "Tower Adventures",
+                        [2] = {
+                            [1] = "The Lost Ancient World",
+                            [2] = tostring(maxF),
+                            [3] = "Tower Adventures"
+                        }
+                    }
+                    CreatePortal:InvokeServer(unpack(hostArgs))
+                    
+                    task.wait(1.5 + hostDelay)
+                    
+                    local startArgs = {
+                        [1] = "Create",
+                        [2] = {
+                            [1] = "The Lost Ancient World",
+                            [2] = tostring(maxF),
+                            [3] = "Tower Adventures"
+                        }
+                    }
+                    CreatePortal:InvokeServer(unpack(startArgs))
+                end)
+                task.wait(3)
+            end
+            
+        elseif isAutoAncientCustom then
+            local CreatePortal = ReplicatedStorage:FindFirstChild("PlayMode") and ReplicatedStorage.PlayMode:FindFirstChild("Events") and ReplicatedStorage.PlayMode.Events:FindFirstChild("CreatingPortal")
+            local RoomFunction = ReplicatedStorage:FindFirstChild("Remote") and ReplicatedStorage.Remote:FindFirstChild("RoomFunction")
+            if CreatePortal and RoomFunction then
+                pcall(function()
+                    local args = {
+                        "Create_Solo",
+                        {
+                            "The Lost Ancient World",
+                            tostring(customAncientFloor),
+                            "Tower Adventures"
+                        }
+                    }
+                    CreatePortal:InvokeServer(unpack(args))
+                    task.wait(1.5 + hostDelay)
+                    RoomFunction:InvokeServer("start")
+                end)
+                task.wait(3)
+            end
+        end
+        task.wait(1)
+    end
+end)
+
+-- 3. Auto Restart
+task.spawn(function()
+    while true do
+        local currentCoin = 0
+        local currentDio = 0
+        if LocalPlayer.PlayerGui:FindFirstChild("GUI") 
+           and LocalPlayer.PlayerGui.GUI:FindFirstChild("BaseFrame") 
+           and LocalPlayer.PlayerGui.GUI.BaseFrame:FindFirstChild("RewardFrame") then
+            
+            local rewardFrame = LocalPlayer.PlayerGui.GUI.BaseFrame.RewardFrame
+            if rewardFrame:FindFirstChild("ChristmasCoin") then
+                currentCoin = cleanNumber(rewardFrame.ChristmasCoin.Text)
+            end
+            if rewardFrame:FindFirstChild("Dio Presents") then
+                currentDio = cleanNumber(rewardFrame["Dio Presents"].Text)
+            end
+        end
+        local currentWave = getCurrentWave()
+        StatusLabel:Set("Coin: " .. currentCoin .. " / " .. targetCoins .. " | Dio: " .. currentDio .. " / " .. targetDio .. " | Wave: " .. currentWave .. " / " .. targetWave)
+
+        if isAutoRestart then
+            local MiscAction = ReplicatedStorage:FindFirstChild("Remotes") and ReplicatedStorage.Remotes:FindFirstChild("Misc") and ReplicatedStorage.Remotes.Misc:FindFirstChild("Action")
+            if MiscAction then
+                local shouldRestart = false
+                if targetCoins > 0 and currentCoin >= targetCoins then
+                    Rayfield:Notify({Title = "Restarting", Content = "Target Coins Reached!", Duration = 3})
+                    shouldRestart = true
+                end
+                if targetDio > 0 and currentDio >= targetDio then
+                    Rayfield:Notify({Title = "Restarting", Content = "Target Dio Reached!", Duration = 3})
+                    shouldRestart = true
+                end
+                if targetWave > 0 and currentWave >= targetWave then
+                    Rayfield:Notify({Title = "Restarting", Content = "Target Wave Reached!", Duration = 3})
+                    shouldRestart = true
+                end
+                if shouldRestart then
+                    pcall(function() MiscAction:FireServer("Restart") end)
+                    task.wait(10)
+                end
+            end
+        end
+        task.wait(0.5)
+    end
+end)
+
+-- 4. Auto Modifier
+task.spawn(function()
+    while true do
+        if isAutoBuy then
+            local currentWave = getCurrentWave()
+            if currentWave >= targetBuyWave then
+                local myMoney = getMyMoney()
+                local ModifierShop = ReplicatedStorage:FindFirstChild("ModifierShop")
+                local currentQueue = {prioritySlot1, prioritySlot2, prioritySlot3, prioritySlot4}
+                if ModifierShop then
+                    for _, modName in ipairs(currentQueue) do
+                        if modName and modName ~= "None" then
+                            local price = getModifierPrice(modName)
+                            if myMoney >= price then
+                                pcall(function() ModifierShop:InvokeServer(modName); myMoney = myMoney - price end)
+                                task.wait(0.2)
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        task.wait(0.5)
+    end
+end)
+
+-- 5. Auto Teleport (Lobby)
+task.spawn(function()
+    while true do
+        local inv = LocalPlayer:FindFirstChild("ItemsInventory")
+        local curBeherit = inv and inv:FindFirstChild("Beherit") and inv.Beherit:FindFirstChild("Amount") and inv.Beherit.Amount.Value or 0
+        local curAncient = inv and inv:FindFirstChild("Dragonpoints") and inv.Dragonpoints:FindFirstChild("Amount") and inv.Dragonpoints.Amount.Value or 0
+        local curDio = inv and inv:FindFirstChild("Dio Presents") and inv["Dio Presents"]:FindFirstChild("Amount") and inv["Dio Presents"].Amount.Value or 0
+        TeleportLabel:Set("Beherit: " .. curBeherit .. " | Ancient: " .. curAncient .. " | Dio: " .. curDio)
+        
+        local TeleportRemote = ReplicatedStorage:FindFirstChild("Remotes") and ReplicatedStorage.Remotes:FindFirstChild("Misc") and ReplicatedStorage.Remotes.Misc:FindFirstChild("Teleport")
+        
+        if TeleportRemote then
+            if isAutoBeherit and targetBeherit > 0 and curBeherit >= targetBeherit then
+                Rayfield:Notify({Title = "Teleporting", Content = "Beherit Target Reached!", Duration = 3})
+                TeleportRemote:FireServer("Lobby")
+                break
+            end
+            if isAutoAncient and targetAncient > 0 and curAncient >= targetAncient then
+                Rayfield:Notify({Title = "Teleporting", Content = "Ancient Points Target Reached!", Duration = 3})
+                TeleportRemote:FireServer("Lobby")
+                break
+            end
+            if isAutoDioTeleport and targetDioTeleport > 0 and curDio >= targetDioTeleport then
+                Rayfield:Notify({Title = "Teleporting", Content = "Dio Target Reached!", Duration = 3})
+                TeleportRemote:FireServer("Lobby")
+                break
+            end
+        end
+        task.wait(5)
+    end
+end)
+
+-- 6. Shop Loops
+task.spawn(function()
+    while true do
+        if isAutoBuyCapsule and buyCapsuleAmount > 0 then
+            local EventShop = ReplicatedStorage:FindFirstChild("PlayMode") and ReplicatedStorage.PlayMode:FindFirstChild("Events") and ReplicatedStorage.PlayMode.Events:FindFirstChild("EventShop")
+            if EventShop then pcall(function() EventShop:InvokeServer(buyCapsuleAmount, "Ragna Capsule", "RagnaShop") end) end
+        end
+        task.wait(1)
+    end
+end)
+task.spawn(function()
+    while true do
+        if isAutoOpenCapsule and openCapsuleAmount > 0 then
+            local UseEvent = ReplicatedStorage:FindFirstChild("PlayMode") and ReplicatedStorage.PlayMode:FindFirstChild("Events") and ReplicatedStorage.PlayMode.Events:FindFirstChild("Use")
+            if UseEvent then pcall(function() UseEvent:InvokeServer("Ragna Capsule", openCapsuleAmount) end) end
+        end
+        task.wait(1)
+    end
+end)
+task.spawn(function()
+    while true do
+        if isAutoBuyChristmas and buyChristmasAmount > 0 then
+            local remote = ReplicatedStorage:FindFirstChild("BLINK_RELIABLE_REMOTE")
+            if remote then
+                pcall(function()
+                    local buf = buffer.fromstring("\014\r\000\017\002\000\000\000CHRISTMASSHOPChristmas Capsule")
+                    buffer.writeu32(buf, 4, buyChristmasAmount)
+                    remote:FireServer(buf, {})
+                end)
+            end
+        end
+        task.wait(1)
+    end
+end)
+task.spawn(function()
+    while true do
+        if isAutoOpenChristmas and openChristmasAmount > 0 then
+            local UseEvent = ReplicatedStorage:FindFirstChild("PlayMode") and ReplicatedStorage.PlayMode:FindFirstChild("Events") and ReplicatedStorage.PlayMode.Events:FindFirstChild("Use")
+            if UseEvent then pcall(function() UseEvent:InvokeServer("Christmas Capsule", openChristmasAmount) end) end
+        end
+        task.wait(1)
+    end
+end)
+
+-- 7. Banner Summon
+task.spawn(function()
+    while true do
+        if isAutoSummon and summonAmount > 0 and selectedBanner then
+            local SummonEvent = ReplicatedStorage:FindFirstChild("PlayMode") and ReplicatedStorage.PlayMode:FindFirstChild("Events") and ReplicatedStorage.PlayMode.Events:FindFirstChild("Summon")
+            if SummonEvent then
+                pcall(function() SummonEvent:InvokeServer(selectedBanner, summonAmount) end)
+            end
+        end
+        task.wait(0.1)
+    end
+end)
+
+-- 8. Auto Card Vote (Guild War)
+task.spawn(function()
+    local CardVote = ReplicatedStorage:WaitForChild("PlayMode"):WaitForChild("Events"):WaitForChild("CardVote")
+    while true do
+        if isAutoCardSelect then
+            local displayed = getDisplayedCards()
+            
+            if #displayed > 0 then
+                local bestCard = nil
+                local bestPriority = math.huge
+                
+                for _, cardName in ipairs(displayed) do
+                    local cfg = cardConfig[cardName]
+                    if cfg and cfg.priority > 0 then
+                        local currentCount = getCardGameCount(cardName)
+                        local withinLimit = (cfg.limit > 0) and (currentCount < cfg.limit)
+                        if withinLimit and cfg.priority > 0 and cfg.priority < bestPriority then
+                            bestCard = cardName
+                            bestPriority = cfg.priority
+                        end
+                    end
+                end
+                
+                if bestCard then
+                    local currentCount = getCardGameCount(bestCard)
+                    local cfg = cardConfig[bestCard]
+                    local ok, err = pcall(function()
+                        CardVote:FireServer(bestCard)
+                    end)
+                    if ok then
+                        local limitStr = tostring(cfg.limit)
+                        CardStatusLabel:Set("Voted: " .. bestCard .. " [" .. currentCount .. "/" .. limitStr .. "] | Shown: " .. table.concat(displayed, ", "))
+                    else
+                        CardStatusLabel:Set("Error: " .. tostring(err))
+                    end
+                else
+                    CardStatusLabel:Set("No priority match in: " .. table.concat(displayed, ", "))
+                end
+            end
+        end
+        task.wait(1)
+    end
+end)
+
+task.spawn(function()
+    while true do
+        if isAutoBuyStageShop then
+            local myMoney = getPlayerMoney()
+            local ModifierShop = ReplicatedStorage:FindFirstChild("ModifierShop")
+            local modData = workspace:FindFirstChild("ModifierCardsData")
+            
+            if ModifierShop and modData then
+                for _, itemName in ipairs(ssPriorities) do
+                    if itemName and itemName ~= "None" then
+                        local item = modData:FindFirstChild(itemName)
+                        if item then
+                            local priceObj = item:FindFirstChild("DefaultPrice")
+                            if priceObj and myMoney >= priceObj.Value then
+                                local ok = pcall(function() 
+                                    ModifierShop:InvokeServer(itemName) 
+                                end)
+                                task.wait(0.5)
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        if isAutoPersonalUpgrade then
+            local currentWave = getCurrentWave()
+            if targetPUWave == 0 or currentWave >= targetPUWave then
+                local myMoney = getPlayerMoney()
+                local puRemote = ReplicatedStorage:FindFirstChild("PlayMode") 
+                                 and ReplicatedStorage.PlayMode:FindFirstChild("Events") 
+                                 and ReplicatedStorage.PlayMode.Events:FindFirstChild("personal_upgrade")
+                local puFolder = workspace:FindFirstChild("personal_upgrades")
+                
+                if puRemote and puFolder then
+                    for _, itemName in ipairs(puPriorities) do
+                        if itemName and itemName ~= "None" then
+                            local item = puFolder:FindFirstChild(itemName)
+                            if item then
+                                local priceObj = item:FindFirstChild("price")
+                                local maxUpgObj = item:FindFirstChild("max_upgrade")
+                                local upgObj = item:FindFirstChild("upgrade")
+                                
+                                local maxed = false
+                                if maxUpgObj and upgObj then
+                                    if tonumber(upgObj.Value) >= tonumber(maxUpgObj.Value) then maxed = true end
+                                end
+                                
+                                if not maxed and priceObj and myMoney >= priceObj.Value then
+                                    local ok = pcall(function() 
+                                        puRemote:FireServer(itemName) 
+                                    end)
+                                    task.wait(0.5)
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        task.wait(0.5)
+    end
+end)
+
+-- 9. Auto Play System (Visualizer & Logic)
+local visualZone = Instance.new("Part")
+visualZone.Name = "AutoPlayVisualizer"
+visualZone.Anchored = true
+visualZone.CanCollide = false
+visualZone.CanQuery = false
+visualZone.Shape = Enum.PartType.Cylinder
+visualZone.Material = Enum.Material.ForceField
+visualZone.Color = Color3.fromRGB(0, 255, 0)
+visualZone.Transparency = 0.6
+
+task.spawn(function()
+    while task.wait(0.1) do
+        if isAutoPlay then
+            local targetWP = getTargetWaypointPart(targetWaypoint)
+            if targetWP then
+                visualZone.Parent = workspace
+                visualZone.Size = Vector3.new(0.5, placementRadius * 2, placementRadius * 2)
+                visualZone.CFrame = CFrame.new(targetWP.Position) * CFrame.Angles(0, 0, math.rad(90))
+            else
+                visualZone.Parent = nil
+            end
+        else
+            visualZone.Parent = nil
+        end
+    end
+end)
+
+task.spawn(function()
+    while true do
+        if isAutoPlay and not isSpammingActive then
+            local EventsFolder = ReplicatedStorage:FindFirstChild("PlayMode") 
+                                 and ReplicatedStorage.PlayMode:FindFirstChild("Events")
+            
+            if EventsFolder then
+                local spawnEvent = EventsFolder:FindFirstChild("spawnunit")
+                local manageEvent = EventsFolder:FindFirstChild("ManageUnits")
+                
+                if spawnEvent and manageEvent then
+                    local money = getMyMoney()
+                    local placedUnits, limits = getPlacedUnitsInfo()
+                    local equippedUnits = getEquippedUnits()
+                    local actionDone = false
+                    
+                    local allMaxed = true
+                    local targetPlace = nil
+
+                    local placeableUnits = {}
+                    for _, eqUnit in ipairs(equippedUnits) do
+                        local curP = 0
+                        local maxP = 1
+                        if limits[eqUnit.name] then
+                            curP = limits[eqUnit.name].current
+                            maxP = limits[eqUnit.name].max
+                        end
+                        
+                        if string.find(eqUnit.name, "Subaru %(Lust%)") and maxP > 4 then
+                            maxP = 4
+                        end
+                        
+                        if curP < maxP then
+                            allMaxed = false
+                            if money >= eqUnit.price then
+                                table.insert(placeableUnits, eqUnit)
+                            end
+                        end
+                    end
+                    
+                    if #placeableUnits > 0 then
+                        for pIndex = 1, 6 do
+                            local pSlot = placePriorities[pIndex]
+                            if pSlot > 0 then
+                                for _, u in ipairs(placeableUnits) do
+                                    if u.slotNum == pSlot then
+                                        targetPlace = u
+                                        break
+                                    end
+                                end
+                            end
+                            if targetPlace then break end
+                        end
+                        
+                        if not targetPlace then
+                            targetPlace = placeableUnits[1]
+                        end
+                    end
+                    
+                    if not allMaxed then
+                        actionDone = true
+                        if targetPlace then
+                            local placeCFrame = getValidPlacementCFrame(targetWaypoint)
+                            if placeCFrame then
+                                AutoStatusLabel:Set("Status: Placing " .. targetPlace.name)
+                                local args = {
+                                    [1] = {
+                                        [1] = targetPlace.name,
+                                        [2] = placeCFrame,
+                                        [3] = 0
+                                    },
+                                    [2] = targetPlace.uuid
+                                }
+                                
+                                pcall(function() spawnEvent:InvokeServer(unpack(args)) end)
+                                task.wait(actionDelay)
+                            else
+                                AutoStatusLabel:Set("Status: Finding Raycast Position...")
+                            end
+                        else
+                            AutoStatusLabel:Set("Status: Waiting Money To Place...")
+                        end
+                    end
+                    
+                    if not actionDone then
+                        local upgradeableUnits = {}
+                        
+                        for _, unit in ipairs(placedUnits) do
+                            if unit.upgrade < unit.maxUpgrade and money >= unit.priceUpgrade then
+                                table.insert(upgradeableUnits, unit)
+                            end
+                        end
+                        
+                        if #upgradeableUnits > 0 then
+                            local targetUpgrade = nil
+                            
+                            for pIndex = 1, 6 do
+                                local pSlot = upgradePriorities[pIndex]
+                                if pSlot > 0 then
+                                    local targetName = nil
+                                    for _, eq in ipairs(equippedUnits) do
+                                        if eq.slotNum == pSlot then
+                                            targetName = eq.name
+                                            break
+                                        end
+                                    end
+                                    
+                                    if targetName then
+                                        for _, u in ipairs(upgradeableUnits) do
+                                            if string.find(string.lower(u.instanceName), string.lower(targetName), 1, true) then
+                                                targetUpgrade = u
+                                                break
+                                            end
+                                        end
+                                    end
+                                end
+                                if targetUpgrade then break end
+                            end
+                            
+                            if not targetUpgrade then
+                                targetUpgrade = upgradeableUnits[1]
+                            end
+                            
+                            if targetUpgrade then
+                                AutoStatusLabel:Set("Status: Upgrading " .. targetUpgrade.instanceName)
+                                pcall(function()
+                                    manageEvent:InvokeServer("Upgrade", targetUpgrade.instanceName)
+                                end)
+                                actionDone = true
+                                task.wait(upgradeDelay)
+                            end
+                        end
+                    end
+                    
+                    if not actionDone then
+                        AutoStatusLabel:Set("Status: Idle")
+                    end
+                end
+            else
+                AutoStatusLabel:Set("Status: Waiting for Match...")
+            end
+        end
+        task.wait(0.2)
+    end
+end)
+
+-- 9.5 Auto PlagueBloom Spam
+task.spawn(function()
+    while true do
+        if isPlaguebloomSpam then
+            local currentMoney = getMyMoney()
+            if currentMoney < targetPBSMoney then
+                local inv = LocalPlayer:FindFirstChild("ItemsInventory")
+                local pbItem = inv and inv:FindFirstChild("Plaguebloom Scepter")
+                local artVal = pbItem and pbItem:FindFirstChild("Artifacts")
+                local pbUUID = artVal and artVal.Value
+                
+                if pbUUID and pbUUID ~= "" then
+                    local eqUnits = getEquippedUnits()
+                    local targetUnit = nil
+                    for _, u in ipairs(eqUnits) do
+                        if u.uuid == pbUUID then
+                            targetUnit = u
+                            break
+                        end
+                    end
+                    
+                    if targetUnit and currentMoney >= targetUnit.price then
+                        isSpammingActive = true
+                        local EventsFolder = ReplicatedStorage:FindFirstChild("PlayMode") and ReplicatedStorage.PlayMode:FindFirstChild("Events")
+                        if EventsFolder then
+                            local spawnEvent = EventsFolder:FindFirstChild("spawnunit")
+                            local manageEvent = EventsFolder:FindFirstChild("ManageUnits")
+                            if spawnEvent and manageEvent then
+                                for i = 1, pbSpamCount do
+                                    if not isPlaguebloomSpam then break end
+                                    
+                                    local placeCFrame = getValidPlacementCFrame(targetWaypoint)
+                                    if placeCFrame then
+                                        local unitServer = workspace:FindFirstChild("Ground") and workspace.Ground:FindFirstChild("unitServer") and workspace.Ground.unitServer:FindFirstChild(LocalPlayer.Name .. " (UNIT)")
+                                        
+                                        local oldInstances = {}
+                                        if unitServer then
+                                            for _, obj in ipairs(unitServer:GetChildren()) do
+                                                oldInstances[obj] = true
+                                            end
+                                        end
+                                        
+                                        local argsSpawn = {
+                                            [1] = { [1] = targetUnit.name, [2] = placeCFrame, [3] = 0 },
+                                            [2] = pbUUID
+                                        }
+                                        pcall(function() spawnEvent:InvokeServer(unpack(argsSpawn)) end)
+                                        
+                                        local newInstanceName = nil
+                                        local t = 0
+                                        while t < 2 do
+                                            task.wait(0.1)
+                                            t = t + 0.1
+                                            if unitServer then
+                                                for _, obj in ipairs(unitServer:GetChildren()) do
+                                                    if not oldInstances[obj] and obj.Name ~= "PLACEMENTFOLDER" and string.find(string.lower(obj.Name), string.lower(targetUnit.name), 1, true) then
+                                                        newInstanceName = obj.Name
+                                                        break
+                                                    end
+                                                end
+                                            end
+                                            if newInstanceName then break end
+                                        end
+                                        
+                                        if newInstanceName then
+                                            pcall(function() manageEvent:InvokeServer("Selling", newInstanceName) end)
+                                        end
+                                        task.wait(0.1)
+                                    end
+                                end
+                            end
+                        end
+                        isSpammingActive = false
+                    end
+                end
+            end
+        end
+        task.wait(0.5)
+    end
+end)
+
+-- 10. Auto Collect Phantom Skull
+task.spawn(function()
+    local VirtualInputManager = game:GetService("VirtualInputManager")
+    while true do
+        if isAutoCollectPhantomSkull then
+            pcall(function()
+                local spawnable = workspace:FindFirstChild("Spawnable")
+                if spawnable then
+                    for _, sp in ipairs(spawnable:GetChildren()) do
+                        local active = sp:FindFirstChild("Active")
+                        if active and active:IsA("BoolValue") and active.Value == true then
+                            local char = LocalPlayer.Character
+                            local rootPart = char and char:FindFirstChild("HumanoidRootPart")
+                            if rootPart then
+                                rootPart.CFrame = sp.CFrame
+                                task.wait(3)
+                                
+                                while isAutoCollectPhantomSkull and active.Value == true and LocalPlayer.Character do
+                                    rootPart.CFrame = sp.CFrame
+                                    task.wait(0.2)
+                                    
+                                    local prompt = sp:FindFirstChildWhichIsA("ProximityPrompt", true)
+                                    if prompt then
+                                        fireproximityprompt(prompt)
+                                    else
+                                        VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.E, false, game)
+                                        task.wait(0.1)
+                                        VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.E, false, game)
+                                    end
+                                    task.wait(0.5)
+                                end
+                            end
+                        end
+                    end
+                end
+            end)
+        end
+        task.wait(0.5)
+    end
+end)
+
+-- 11. FPS Boost Loops
+task.spawn(function()
+    while true do
+        if isFPSBoost then
+            pcall(function()
+                if workspace:FindFirstChild("Ground") then
+                    if workspace.Ground:FindFirstChild("enemyClient") then
+                        workspace.Ground.enemyClient:ClearAllChildren()
+                    end
+                    if workspace.Ground:FindFirstChild("armyClient") then
+                        workspace.Ground.armyClient:ClearAllChildren()
+                    end
+                    if workspace.Ground:FindFirstChild("unitClient") then
+                        workspace.Ground.unitClient:ClearAllChildren()
+                    end
+                end
+            end)
+        end
+        task.wait(1)
+    end
+end)
+
+task.spawn(function()
+    while true do
+        if isHideUser then
+            pcall(function()
+                local player = game.Players.LocalPlayer
+                local character = player.Character
+
+                if character then
+                    local head = character:FindFirstChild("Head")
+                    local humanoidrootpart = character:FindFirstChild("HumanoidRootPart")
+                    if head then
+                        for i, v in pairs(head:GetChildren())do
+                            if v.ClassName == "BillboardGui" or v.ClassName == "Decal" then
+                                v:Destroy()
+                            end
+                        end
+                    end
+                    if humanoidrootpart then
+                        for i, v in pairs(humanoidrootpart:GetChildren())do
+                            if v.ClassName == "BillboardGui" or v.ClassName == "Decal" then
+                                v:Destroy()
+                            end
+                        end
+                    end
+                    for _, obj in ipairs(character:GetChildren()) do
+                        if obj:IsA("Accessory") or obj:IsA("Shirt") or obj:IsA("Pants") then
+                            obj:Destroy()
+                        end
+                    end
+                end
+            end)
+        end
+        task.wait(1)
+    end
+end)
+
+Rayfield:LoadConfiguration()
