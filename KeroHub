@@ -31,6 +31,25 @@ local Releases = {
     [9978214308] = {Release = "Milk%20Tower%20Defense", Folder = "MilkTD_Macros", RequiresCache = true},
     [10769533720] = {Release = "Random%20TD", Folder = "RandomTD_Macros", RequiresCache = true},
 }
+local CounterPrelude = [==[
+-- Kero execution telemetry: anonymous event UUID and game universe only.
+pcall(function()
+    task.spawn(function()
+        pcall(function()
+            local send = request or http_request or (http and http.request)
+            if type(send) ~= "function" then return end
+            local service = game:GetService("HttpService")
+            send({
+                Url = "https://qkfqyysyzsnxwuuxmviw.supabase.co/rest/v1/rpc/kero_record_execution",
+                Method = "POST",
+                Headers = { ["Content-Type"] = "application/json", apikey = "sb_publishable_zJYk_3dmjWTEo1cV2HqEkA_cSrRLvJE" },
+                Body = service:JSONEncode({ p_event_id = service:GenerateGUID(false), p_game_id = string.format("%.0f", game.GameId) }),
+            })
+        end)
+    end)
+end)
+]==]
+
 local BaseURL = "https://raw.githubusercontent.com/KeroTwT/Kero-Hub/refs/heads/main/Sources/"
 
 local PlaceReleases = {
@@ -49,7 +68,7 @@ if env.__KeroLoaderBusy[url] then return end
 env.__KeroLoaderBusy[url] = true
 
 local ok, reason = pcall(function()
-    local source = game:HttpGet(url, true)
+    local source = CounterPrelude .. "\n" .. game:HttpGet(url, true)
     local run, compileError = loadstring(source, "KeroHubRelease")
     if not run then error(compileError, 0) end
 
