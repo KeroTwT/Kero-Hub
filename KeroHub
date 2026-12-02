@@ -32,7 +32,6 @@ local Releases = {
     [10769533720] = {Release = "Random%20TD", Folder = "RandomTD_Macros", RequiresCache = true},
 }
 local CounterPrelude = [==[
--- Kero execution telemetry: anonymous event UUID and game universe only.
 pcall(function()
     task.spawn(function()
         pcall(function()
