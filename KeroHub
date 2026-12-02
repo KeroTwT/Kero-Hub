@@ -52,6 +52,10 @@ end)
 local BaseURL = "https://raw.githubusercontent.com/KeroTwT/Kero-Hub/refs/heads/main/Sources/"
 
 local PlaceReleases = {
+    [121067079043182] = {Release = "Speakerman%20Tower%20Defense", Folder = "SpeakermanTD_Macros", RequiresCache = true},
+    [115248834820278] = {Release = "Speakerman%20Tower%20Defense", Folder = "SpeakermanTD_Macros", RequiresCache = true},
+    [78467239409117] = {Release = "Skibidi%20Verse%20TD", Folder = "SkibidiVerseTD_Macros", RequiresCache = true},
+    [138053988055493] = {Release = "Skibidi%20Verse%20TD", Folder = "SkibidiVerseTD_Macros", RequiresCache = true},
     [93712201161812] = {Release = "Legacy%20Toilet%20Tower%20Defense", Folder = "LegacyToiletTD_Macros", RequiresCache = true},
     [131703399727686] = {Release = "Legacy%20Toilet%20Tower%20Defense", Folder = "LegacyToiletTD_Macros", RequiresCache = true},
 }
