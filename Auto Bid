@@ -649,15 +649,23 @@ local function scanBrowseStep()
 		return
 	end
 	local browseGap = (Auction and tonumber(Auction.BrowseGap) or 0.3) + 0.15
+	local limit = parseGems(S.GemLimit)
+	if limit <= 0 then
+		updateStatus("Set a valid Gem Bid Limit (> 0).")
+		return
+	end
 	local now = serverNow()
+	local candidates = {}
+	local seenId = {}
+
 	for _, qInfo in ipairs(H.SelectedQueries) do
 		if not H.Running or not S.AutoBid then return end
-		local page, maxPages = 1, 5
+		local page, maxPages = 1, 10
 		while page <= maxPages and H.Running and S.AutoBid do
-			updateStatus("Scanning: " .. qInfo.q .. " (p." .. page .. ")")
+			updateStatus("Scanning lowest: " .. qInfo.q .. " (p." .. page .. ")")
 			local res = invokeAuction("browse", {
 				cat = qInfo.cat,
-				sort = "end",
+				sort = "low",
 				page = page,
 				q = qInfo.q,
 				buy = false,
@@ -673,26 +681,63 @@ local function scanBrowseStep()
 				return
 			end
 			local rows = type(res.list) == "table" and res.list or {}
+			local allAboveLimit = #rows > 0
 			for _, v in ipairs(rows) do
 				if not H.Running or not S.AutoBid then return end
-				if isOpenListing(v, now) and v.u ~= LP.UserId and listingMatches(v) then
-					local itemKey = listingKey(v)
-					local _, holdMap = getActiveBidCount()
-					local alreadyIn = H.Entered[v.id] == true or holdMap[v.id] ~= nil or v.b == LP.UserId
-					if alreadyIn or not (itemKey and itemLimitReached(itemKey, v.id)) then
-						local limit = parseGems(S.GemLimit)
-						local nextAmt = nextBidAmount(v)
-						local canBuy = S.AutoBuyNow and canBuyNow(v) and (tonumber(v.bo) or math.huge) <= limit
-						if v.b == LP.UserId or nextAmt <= limit or canBuy then
-							H.Watched[v.id] = v
-							processListing(v)
-						end
+				local nextAmt = nextBidAmount(v)
+				local canBuy = S.AutoBuyNow and canBuyNow(v) and (tonumber(v.bo) or math.huge) <= limit
+				if nextAmt <= limit or canBuy then
+					allAboveLimit = false
+				end
+				if not seenId[v.id] and isOpenListing(v, now) and v.u ~= LP.UserId and listingMatches(v) then
+					seenId[v.id] = true
+					if v.b == LP.UserId or nextAmt <= limit or canBuy then
+						local nb = tonumber(v.nb) or (v.cur and 1 or 0)
+						candidates[#candidates + 1] = {
+							v = v,
+							canBuy = canBuy,
+							noBids = (nb == 0 and v.cur == nil),
+							nb = nb,
+							price = canBuy and (tonumber(v.bo) or nextAmt) or nextAmt,
+							exp = tonumber(v.e) or tonumber(v.exp) or 0,
+						}
 					end
 				end
 			end
 			local totalPages = tonumber(res.pages) or 1
-			if page >= totalPages then break end
+			if page >= totalPages or allAboveLimit then break end
 			page = page + 1
+		end
+	end
+
+	-- Priority:
+	-- 1. Auto Buy Now within limit (if enabled)
+	-- 2. Listings with NO bids yet (unbid) -> fewest bids
+	-- 3. Lowest next bid price
+	-- 4. Later expiration (last page of Ending Soon = less competition)
+	table.sort(candidates, function(a, b)
+		if a.canBuy ~= b.canBuy then return a.canBuy end
+		if a.noBids ~= b.noBids then return a.noBids end
+		if a.nb ~= b.nb then return a.nb < b.nb end
+		if a.price ~= b.price then return a.price < b.price end
+		return a.exp > b.exp
+	end)
+
+	for _, c in ipairs(candidates) do
+		if not H.Running or not S.AutoBid then return end
+		local v = c.v
+		local itemKey = listingKey(v)
+		local _, holdMap = getActiveBidCount()
+		local alreadyIn = H.Entered[v.id] == true or holdMap[v.id] ~= nil or v.b == LP.UserId
+		if alreadyIn or not (itemKey and itemLimitReached(itemKey, v.id)) then
+			H.Watched[v.id] = v
+			processListing(v)
+			local stopped, target = checkAutoOffSuccess()
+			if stopped then
+				updateStatus("Auto Off: reached " .. H.TotalWins .. "/" .. target .. " success(es)")
+				notify("Auto Bid turned off (" .. H.TotalWins .. "/" .. target .. " wins)")
+				return
+			end
 		end
 	end
 end
