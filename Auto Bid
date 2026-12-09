@@ -45,6 +45,9 @@ local H = {
 	Running = true,
 	Active = false,
 	Watched = {},
+	Entered = {},
+	WonCount = {},
+	CountedWins = {},
 	LastCall = {},
 	LastAction = "Idle",
 	ConfigFolder = "Kero_APL_AutoBid",
@@ -61,6 +64,7 @@ env.KeroAPLAutoBid = H
 local S = {
 	Items = {},
 	GemLimit = "50000",
+	ItemLimit = "0",
 	AutoBuyNow = false,
 	AutoClaimMail = true,
 	SnipeSeconds = "0",
@@ -79,6 +83,7 @@ local function loadConfig()
 	if not ok or type(data) ~= "table" then return end
 	if type(data.Items) == "table" then S.Items = data.Items end
 	if type(data.GemLimit) == "string" or type(data.GemLimit) == "number" then S.GemLimit = tostring(data.GemLimit) end
+	if type(data.ItemLimit) == "string" or type(data.ItemLimit) == "number" then S.ItemLimit = tostring(data.ItemLimit) end
 	if type(data.AutoBuyNow) == "boolean" then S.AutoBuyNow = data.AutoBuyNow end
 	if type(data.AutoClaimMail) == "boolean" then S.AutoClaimMail = data.AutoClaimMail end
 	if type(data.SnipeSeconds) == "string" or type(data.SnipeSeconds) == "number" then S.SnipeSeconds = tostring(data.SnipeSeconds) end
@@ -91,6 +96,7 @@ local function saveConfig()
 		writefile(H.ConfigPath, HttpService:JSONEncode({
 			Items = S.Items,
 			GemLimit = S.GemLimit,
+			ItemLimit = S.ItemLimit,
 			AutoBuyNow = S.AutoBuyNow,
 			AutoClaimMail = S.AutoClaimMail,
 			SnipeSeconds = S.SnipeSeconds,
@@ -276,12 +282,58 @@ local function listingName(g)
 	return type(g) == "table" and tostring(g.t or "?") or "?"
 end
 
-local function listingMatches(v)
-	if type(v) ~= "table" or type(v.g) ~= "table" then return false end
+local function listingKey(v)
+	if type(v) ~= "table" or type(v.g) ~= "table" then return nil end
 	local kind = listingKind(v.g)
 	local id = v.g.t
-	if not kind or type(id) ~= "string" then return false end
-	return H.SelectedKeys[kind .. ":" .. id] == true
+	if not kind or type(id) ~= "string" then return nil end
+	return kind .. ":" .. id
+end
+
+local function listingMatches(v)
+	local key = listingKey(v)
+	return key ~= nil and H.SelectedKeys[key] == true
+end
+
+local function recordWin(listingId, itemKey)
+	if not listingId or not itemKey or H.CountedWins[listingId] then return end
+	H.CountedWins[listingId] = true
+	H.WonCount[itemKey] = (H.WonCount[itemKey] or 0) + 1
+end
+
+local function countItemUsage(itemKey, excludeId)
+	local _, holdMap = getActiveBidCount()
+	local active = 0
+	local seen = {}
+	for id, v in pairs(H.Watched) do
+		if id ~= excludeId and listingKey(v) == itemKey and (v.b == LP.UserId or H.Entered[id] or holdMap[id] ~= nil) then
+			seen[id] = true
+			active = active + 1
+		end
+	end
+	for id, h in pairs(holdMap) do
+		if id ~= excludeId and not seen[id] and type(h) == "table" and listingKey(h) == itemKey then
+			active = active + 1
+		end
+	end
+	return active + (H.WonCount[itemKey] or 0)
+end
+
+local function itemLimitReached(itemKey, excludeId)
+	local lim = parseGems(S.ItemLimit)
+	if lim <= 0 then return false end
+	return countItemUsage(itemKey, excludeId) >= lim
+end
+
+local function allItemsWonToLimit()
+	local lim = parseGems(S.ItemLimit)
+	if lim <= 0 then return false end
+	local anySelected = false
+	for key in pairs(H.SelectedKeys) do
+		anySelected = true
+		if (H.WonCount[key] or 0) < lim then return false end
+	end
+	return anySelected
 end
 
 local function nextBidAmount(v)
@@ -350,12 +402,14 @@ local function updateStatus(detail)
 	if not H.Widgets.Status then return end
 	local watched, onTop = countStats()
 	local limit = parseGems(S.GemLimit)
+	local itemLim = parseGems(S.ItemLimit)
 	local stateText = S.AutoBid and "Running" or "Idle"
 	local title = string.format("State: %s | On Top: %d/%d", stateText, onTop, watched)
 	local desc = string.format(
-		"Gems: %s | Limit: %s | Items: %d\n%s",
+		"Gems: %s | Gem Limit: %s | Item Limit: %s | Items: %d\n%s",
 		fmtNum(getGems()),
 		limit > 0 and fmtNum(limit) or "Not set",
+		itemLim > 0 and fmtNum(itemLim) or "Unlimited",
 		#S.Items,
 		tostring(H.LastAction)
 	)
@@ -376,8 +430,11 @@ end
 local function processListing(v)
 	if not H.Running or not S.AutoBid then return end
 	local now = serverNow()
+	local itemKey = listingKey(v)
 	if not isOpenListing(v, now) then
+		if v.b == LP.UserId and itemKey then recordWin(v.id, itemKey) end
 		H.Watched[v.id] = nil
+		H.Entered[v.id] = nil
 		return
 	end
 	if v.u == LP.UserId then
@@ -393,6 +450,14 @@ local function processListing(v)
 
 	-- Already on top? Just keep watching.
 	if v.b == LP.UserId then
+		H.Entered[v.id] = true
+		return
+	end
+
+	local activeBids, holdMap = getActiveBidCount()
+	local alreadyIn = H.Entered[v.id] == true or holdMap[v.id] ~= nil
+	if not alreadyIn and itemKey and itemLimitReached(itemKey, v.id) then
+		H.Watched[v.id] = nil
 		return
 	end
 
@@ -408,16 +473,21 @@ local function processListing(v)
 	elseif lookRes and lookRes.ok == false then
 		if tostring(lookRes.msg or ""):lower():find("end") or tostring(lookRes.msg or ""):lower():find("gone") then
 			H.Watched[v.id] = nil
+			H.Entered[v.id] = nil
 		end
 		return
 	end
 
 	now = serverNow()
+	itemKey = listingKey(v) or itemKey
 	if not isOpenListing(v, now) or v.u == LP.UserId then
+		if v.b == LP.UserId and itemKey then recordWin(v.id, itemKey) end
 		H.Watched[v.id] = nil
+		H.Entered[v.id] = nil
 		return
 	end
 	if v.b == LP.UserId then
+		H.Entered[v.id] = true
 		updateStatus("On Top: " .. listingName(v.g) .. " (" .. fmtNum(v.cur or v.sp) .. " gems)")
 		return
 	end
@@ -437,7 +507,9 @@ local function processListing(v)
 			updateStatus("Buying Now: " .. name .. " (" .. fmtNum(bo) .. " gems)")
 			local res = invokeAuction("buynow", v.id, bo, bidGap)
 			if res and res.ok and res.won then
+				if itemKey then recordWin(v.id, itemKey) end
 				H.Watched[v.id] = nil
+				H.Entered[v.id] = nil
 				updateStatus("Bought Now: " .. name .. " for " .. fmtNum(bo) .. " gems!")
 				notify("Bought " .. name .. " for " .. fmtNum(bo) .. " gems!")
 			elseif res and res.msg then
@@ -458,6 +530,7 @@ local function processListing(v)
 	local nextAmt = nextBidAmount(v)
 	if nextAmt > limit then
 		H.Watched[v.id] = nil
+		H.Entered[v.id] = nil
 		updateStatus("Skipped (over limit): " .. name .. " needs " .. fmtNum(nextAmt) .. " > " .. fmtNum(limit))
 		return
 	end
@@ -467,7 +540,7 @@ local function processListing(v)
 	end
 
 	local maxBids = Auction and tonumber(Auction.MaxBids) or 10
-	local activeBids, holdMap = getActiveBidCount()
+	activeBids, holdMap = getActiveBidCount()
 	if not holdMap[v.id] and activeBids >= maxBids then
 		updateStatus("Max active bids reached (" .. activeBids .. "/" .. maxBids .. ")")
 		return
@@ -485,6 +558,7 @@ local function processListing(v)
 		H.Watched[v.id] = res.look
 	end
 	if res.ok then
+		H.Entered[v.id] = true
 		updateStatus("On Top: " .. name .. " at " .. fmtNum(nextAmt) .. " gems")
 	else
 		updateStatus("Bid rejected (" .. name .. "): " .. tostring(res.msg or "Try again"))
@@ -510,7 +584,14 @@ local function checkWatchedStep()
 	local now = serverNow()
 	local list = {}
 	for id, v in pairs(H.Watched) do
-		if not isOpenListing(v, now) or not listingMatches(v) then
+		if not isOpenListing(v, now) then
+			if v.b == LP.UserId then
+				local k = listingKey(v)
+				if k then recordWin(id, k) end
+			end
+			H.Watched[id] = nil
+			H.Entered[id] = nil
+		elseif not listingMatches(v) then
 			H.Watched[id] = nil
 		else
 			list[#list + 1] = v
@@ -570,12 +651,17 @@ local function scanBrowseStep()
 			for _, v in ipairs(rows) do
 				if not H.Running or not S.AutoBid then return end
 				if isOpenListing(v, now) and v.u ~= LP.UserId and listingMatches(v) then
-					local limit = parseGems(S.GemLimit)
-					local nextAmt = nextBidAmount(v)
-					local canBuy = S.AutoBuyNow and canBuyNow(v) and (tonumber(v.bo) or math.huge) <= limit
-					if v.b == LP.UserId or nextAmt <= limit or canBuy then
-						H.Watched[v.id] = v
-						processListing(v)
+					local itemKey = listingKey(v)
+					local _, holdMap = getActiveBidCount()
+					local alreadyIn = H.Entered[v.id] == true or holdMap[v.id] ~= nil or v.b == LP.UserId
+					if alreadyIn or not (itemKey and itemLimitReached(itemKey, v.id)) then
+						local limit = parseGems(S.GemLimit)
+						local nextAmt = nextBidAmount(v)
+						local canBuy = S.AutoBuyNow and canBuyNow(v) and (tonumber(v.bo) or math.huge) <= limit
+						if v.b == LP.UserId or nextAmt <= limit or canBuy then
+							H.Watched[v.id] = v
+							processListing(v)
+						end
 					end
 				end
 			end
@@ -601,6 +687,13 @@ local function startWorker()
 					local ok, err = pcall(function()
 						claimMailStep()
 						checkWatchedStep()
+						if allItemsWonToLimit() then
+							S.AutoBid = false
+							if H.Widgets.AutoBid then pcall(function() H.Widgets.AutoBid:Set(false) end) end
+							updateStatus("Completed! Reached Limit Item To Bid.")
+							notify("Auto Bid finished: reached Limit Item To Bid!")
+							return
+						end
 						scanBrowseStep()
 						claimMailStep()
 					end)
@@ -687,6 +780,18 @@ H.Widgets.GemLimit = tab:Input({
 	end,
 })
 
+H.Widgets.ItemLimit = tab:Input({
+	Title = "Limit Item To Bid",
+	Desc = "Max listings to bid/win per selected item (0 = Unlimited)",
+	Placeholder = "0",
+	Value = tostring(S.ItemLimit),
+	Callback = function(v)
+		S.ItemLimit = tostring(v or "0")
+		saveConfig()
+		updateStatus()
+	end,
+})
+
 H.Widgets.AutoBuyNow = tab:Toggle({
 	Title = "Auto Buy Now (<= Limit)",
 	Desc = "Instantly buy out if Buy Now price is within Gem Bid Limit",
@@ -738,6 +843,8 @@ H.Widgets.AutoBid = tab:Toggle({
 				notify("Enter a valid Gem Bid Limit (> 0).")
 				return
 			end
+			H.WonCount = {}
+			H.CountedWins = {}
 			updateStatus("Starting Auto Bid...")
 		else
 			updateStatus("Stopped")
