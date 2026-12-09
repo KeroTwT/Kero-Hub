@@ -48,6 +48,7 @@ local H = {
 	Entered = {},
 	WonCount = {},
 	CountedWins = {},
+	TotalWins = 0,
 	LastCall = {},
 	LastAction = "Idle",
 	ConfigFolder = "Kero_APL_AutoBid",
@@ -69,6 +70,7 @@ local S = {
 	AutoClaimMail = true,
 	SnipeSeconds = "0",
 	AutoBid = false,
+	AutoOffSuccess = "0",
 }
 H.Settings = S
 
@@ -87,6 +89,7 @@ local function loadConfig()
 	if type(data.AutoBuyNow) == "boolean" then S.AutoBuyNow = data.AutoBuyNow end
 	if type(data.AutoClaimMail) == "boolean" then S.AutoClaimMail = data.AutoClaimMail end
 	if type(data.SnipeSeconds) == "string" or type(data.SnipeSeconds) == "number" then S.SnipeSeconds = tostring(data.SnipeSeconds) end
+	if type(data.AutoOffSuccess) == "string" or type(data.AutoOffSuccess) == "number" then S.AutoOffSuccess = tostring(data.AutoOffSuccess) end
 end
 
 local function saveConfig()
@@ -100,6 +103,7 @@ local function saveConfig()
 			AutoBuyNow = S.AutoBuyNow,
 			AutoClaimMail = S.AutoClaimMail,
 			SnipeSeconds = S.SnipeSeconds,
+			AutoOffSuccess = S.AutoOffSuccess,
 		}))
 	end)
 end
@@ -296,9 +300,23 @@ local function listingMatches(v)
 end
 
 local function recordWin(listingId, itemKey)
-	if not listingId or not itemKey or H.CountedWins[listingId] then return end
+	if not listingId or H.CountedWins[listingId] then return false end
 	H.CountedWins[listingId] = true
-	H.WonCount[itemKey] = (H.WonCount[itemKey] or 0) + 1
+	H.TotalWins = (H.TotalWins or 0) + 1
+	if itemKey then
+		H.WonCount[itemKey] = (H.WonCount[itemKey] or 0) + 1
+	end
+	return true
+end
+
+local function checkAutoOffSuccess()
+	local target = parseGems(S.AutoOffSuccess)
+	if target > 0 and (H.TotalWins or 0) >= target then
+		S.AutoBid = false
+		if H.Widgets.AutoBid then pcall(function() H.Widgets.AutoBid:Set(false) end) end
+		return true, target
+	end
+	return false, target
 end
 
 local function countItemUsage(itemKey, excludeId)
@@ -403,8 +421,10 @@ local function updateStatus(detail)
 	local watched, onTop = countStats()
 	local limit = parseGems(S.GemLimit)
 	local itemLim = parseGems(S.ItemLimit)
+	local offTarget = parseGems(S.AutoOffSuccess)
 	local stateText = S.AutoBid and "Running" or "Idle"
-	local title = string.format("State: %s | On Top: %d/%d", stateText, onTop, watched)
+	local winText = offTarget > 0 and string.format("%d/%d", H.TotalWins or 0, offTarget) or tostring(H.TotalWins or 0)
+	local title = string.format("State: %s | On Top: %d/%d | Wins: %s", stateText, onTop, watched, winText)
 	local desc = string.format(
 		"Gems: %s | Gem Limit: %s | Item Limit: %s | Items: %d\n%s",
 		fmtNum(getGems()),
@@ -507,11 +527,16 @@ local function processListing(v)
 			updateStatus("Buying Now: " .. name .. " (" .. fmtNum(bo) .. " gems)")
 			local res = invokeAuction("buynow", v.id, bo, bidGap)
 			if res and res.ok and res.won then
-				if itemKey then recordWin(v.id, itemKey) end
+				recordWin(v.id, itemKey)
 				H.Watched[v.id] = nil
 				H.Entered[v.id] = nil
 				updateStatus("Bought Now: " .. name .. " for " .. fmtNum(bo) .. " gems!")
 				notify("Bought " .. name .. " for " .. fmtNum(bo) .. " gems!")
+				local stopped, target = checkAutoOffSuccess()
+				if stopped then
+					updateStatus("Auto Off: reached " .. H.TotalWins .. "/" .. target .. " success(es)")
+					notify("Auto Bid turned off (" .. H.TotalWins .. "/" .. target .. " wins)")
+				end
 			elseif res and res.msg then
 				updateStatus("Buy Now failed (" .. name .. "): " .. tostring(res.msg))
 			end
@@ -687,6 +712,12 @@ local function startWorker()
 					local ok, err = pcall(function()
 						claimMailStep()
 						checkWatchedStep()
+						local stopped, target = checkAutoOffSuccess()
+						if stopped then
+							updateStatus("Auto Off: reached " .. H.TotalWins .. "/" .. target .. " success(es)")
+							notify("Auto Bid turned off (" .. H.TotalWins .. "/" .. target .. " wins)")
+							return
+						end
 						if allItemsWonToLimit() then
 							S.AutoBid = false
 							if H.Widgets.AutoBid then pcall(function() H.Widgets.AutoBid:Set(false) end) end
@@ -696,6 +727,11 @@ local function startWorker()
 						end
 						scanBrowseStep()
 						claimMailStep()
+						local stopped2, target2 = checkAutoOffSuccess()
+						if stopped2 then
+							updateStatus("Auto Off: reached " .. H.TotalWins .. "/" .. target2 .. " success(es)")
+							notify("Auto Bid turned off (" .. H.TotalWins .. "/" .. target2 .. " wins)")
+						end
 					end)
 					if not ok then
 						updateStatus("Error: " .. tostring(err))
@@ -845,10 +881,23 @@ H.Widgets.AutoBid = tab:Toggle({
 			end
 			H.WonCount = {}
 			H.CountedWins = {}
+			H.TotalWins = 0
 			updateStatus("Starting Auto Bid...")
 		else
 			updateStatus("Stopped")
 		end
+	end,
+})
+
+H.Widgets.AutoOffSuccess = tab:Input({
+	Title = "Auto Off If X Success",
+	Desc = "Auto-disable Auto Bid after X total wins/buyouts (0 = Off)",
+	Placeholder = "0",
+	Value = tostring(S.AutoOffSuccess),
+	Callback = function(v)
+		S.AutoOffSuccess = tostring(v or "0")
+		saveConfig()
+		updateStatus()
 	end,
 })
 
