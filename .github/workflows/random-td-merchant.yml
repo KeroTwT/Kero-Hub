@@ -1,0 +1,139 @@
+name: Random TD Backrooms Merchant Notify
+
+on:
+  schedule:
+    - cron: '1 * * * *'
+  workflow_dispatch:
+
+jobs:
+  notify:
+    if: github.repository == 'KeroTwT/Kero-Hub'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Calculate Backrooms Merchant Stock & Send Discord Embed
+        env:
+          MERCHANT_WEBHOOK_URL: ${{ secrets.RANDOM_TD_MERCHANT_WEBHOOK_URL }}
+          BANNER_URL: https://raw.githubusercontent.com/KeroTwT/Kero-Hub/main/assets/lakeside_banner.gif
+        run: |
+          if [ -z "$MERCHANT_WEBHOOK_URL" ]; then
+            echo "Error: RANDOM_TD_MERCHANT_WEBHOOK_URL secret is not set."
+            exit 1
+          fi
+
+          python3 - << 'PY'
+          import datetime, json, os, time, urllib.request, urllib.error
+
+          webhook_url = os.environ["MERCHANT_WEBHOOK_URL"].strip()
+          banner_url = os.environ["BANNER_URL"].strip()
+
+          MASK64 = (1 << 64) - 1
+          MASK32 = (1 << 32) - 1
+          MULT = 6364136223846793005
+          INC = 105
+
+          class RobloxRandom:
+              def __init__(self, seed: int):
+                  self.state = 0
+                  self.inc = INC
+                  self._next_u32()
+                  self.state = (self.state + (seed & MASK64)) & MASK64
+                  self._next_u32()
+
+              def _next_u32(self) -> int:
+                  old = self.state
+                  self.state = (old * MULT + self.inc) & MASK64
+                  xorshifted = (((old >> 18) ^ old) >> 27) & MASK32
+                  rot = (old >> 59) & 31
+                  return ((xorshifted >> rot) | (xorshifted << ((-rot) & 31))) & MASK32
+
+              def next_number(self) -> float:
+                  lo = self._next_u32()
+                  hi = self._next_u32()
+                  return ((hi * (1 << 32) + lo) >> 11) * (2 ** -53)
+
+          RARE_OFFERS = [
+              {"id": "Clark", "label": "Clark (Exotic Tower)", "price": 60000, "stock": 1, "chance": 0.12},
+              {"id": "ChairStool", "label": "Chair Stool (Evolves Clark)", "price": 25000, "stock": 1, "chance": 0.15},
+              {"id": "StillLife", "label": "Still Life Title (+15% Currency)", "price": 35000, "stock": 1, "chance": 0.20},
+              {"id": "RandomExotic", "label": "Random Exotic", "price": 120000, "stock": 1, "chance": 0.35},
+              {"id": "RandomGodly", "label": "Random Godly", "price": 40000, "stock": 1, "chance": 0.60},
+          ]
+
+          def stock_for(offer: dict, window: int) -> int:
+              seed = window * 7919
+              for ch in offer["id"]:
+                  seed = (seed * 31 + ord(ch)) % 2147483647
+              return offer["stock"] if RobloxRandom(seed).next_number() < offer["chance"] else 0
+
+          now = int(time.time())
+          window = now // 3600
+          next_restock = (window + 1) * 3600
+          iso_now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+          rare_lines = []
+          in_stock_names = []
+          has_mega_rare = False
+          for off in RARE_OFFERS:
+              qty = stock_for(off, window)
+              if qty > 0:
+                  in_stock_names.append(off["id"])
+                  if off["id"] in ("Clark", "ChairStool", "StillLife"):
+                      has_mega_rare = True
+                  rare_lines.append(f"✅ **{off['label']}** — `{off['price']:,}` (x{qty})")
+              else:
+                  rare_lines.append(f"❌ ~~{off['label']}~~ — `{off['price']:,}`")
+
+          if has_mega_rare:
+              title = f"Backrooms Merchant — Rare Stock ({', '.join(in_stock_names)})"
+              color = 16766720
+          elif in_stock_names:
+              title = f"Backrooms Merchant — Restocked ({', '.join(in_stock_names)})"
+              color = 10181046
+          else:
+              title = "Backrooms Merchant — Restocked"
+              color = 9133302
+
+          always_stock = (
+              "• Backrooms Potion (`4,000` ×3) • Backrooms Crate (`1,000` ×5)\n"
+              "• Random Crate 3 (`6,000` ×3) • Endless Crate (`5,000` ×3) • Item Crate (`2,500` ×5)\n"
+              "• Random Epic (`1,500` ×5) • Random Legendary (`5,000` ×3) • Random Mythical (`15,000` ×2)"
+          )
+
+          payload = {
+              "username": "Elaina Merchant Notify :3",
+              "allowed_mentions": {"parse": []},
+              "embeds": [
+                  {
+                      "author": {"name": "Kero Hub • Random TD Backrooms Merchant"},
+                      "title": title,
+                      "description": f"Global hourly restock for **Backrooms Merchant (Clark NPC)**.\nNext restock: <t:{next_restock}:R> (<t:{next_restock}:t>)",
+                      "color": color,
+                      "fields": [
+                          {"name": "Rare Offers (Hourly Roll)", "value": "\n".join(rare_lines), "inline": False},
+                          {"name": "Standard Stock (Always Available)", "value": always_stock, "inline": False},
+                      ],
+                      "image": {"url": banner_url},
+                      "footer": {"text": "Made By Kero"},
+                      "timestamp": iso_now,
+                  }
+              ],
+          }
+
+          req = urllib.request.Request(
+              webhook_url,
+              data=json.dumps(payload).encode("utf-8"),
+              headers={
+                  "Content-Type": "application/json",
+                  "User-Agent": "KeroHub-Merchant-Notifier/1.0",
+              },
+              method="POST",
+          )
+
+          try:
+              with urllib.request.urlopen(req, timeout=20) as resp:
+                  print(f"Merchant webhook sent (window={window}, in_stock={in_stock_names}), status={resp.status}")
+          except urllib.error.HTTPError as e:
+              body = e.read().decode("utf-8", errors="replace")
+              print(f"Discord HTTP {e.code}: {body}")
+              raise
+          PY
