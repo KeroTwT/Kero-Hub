@@ -2,7 +2,7 @@ name: Random TD Backrooms Merchant Notify
 
 on:
   schedule:
-    - cron: '1 * * * *'
+    - cron: '56 * * * *'
   workflow_dispatch:
 
 jobs:
@@ -14,6 +14,7 @@ jobs:
         env:
           MERCHANT_WEBHOOK_URL: ${{ secrets.RANDOM_TD_MERCHANT_WEBHOOK_URL }}
           BANNER_URL: https://raw.githubusercontent.com/KeroTwT/Kero-Hub/main/assets/lakeside_banner.gif
+          EVENT_NAME: ${{ github.event_name }}
         run: |
           if [ -z "$MERCHANT_WEBHOOK_URL" ]; then
             echo "Error: RANDOM_TD_MERCHANT_WEBHOOK_URL secret is not set."
@@ -64,6 +65,15 @@ jobs:
               for ch in offer["id"]:
                   seed = (seed * 31 + ord(ch)) % 2147483647
               return offer["stock"] if RobloxRandom(seed).next_number() < offer["chance"] else 0
+
+          event_name = os.environ.get("EVENT_NAME", "")
+          now_f = time.time()
+          if event_name == "schedule" and (int(now_f) % 3600) >= 3000:
+              target = (int(now_f) // 3600 + 1) * 3600 + 2
+              wait_s = target - time.time()
+              if 0 < wait_s <= 600:
+                  print(f"Pre-warmed early; sleeping {wait_s:.1f}s until exact hour rollover...")
+                  time.sleep(wait_s)
 
           now = int(time.time())
           window = now // 3600
