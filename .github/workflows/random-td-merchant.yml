@@ -1,8 +1,6 @@
 name: Random TD Backrooms Merchant Notify
 
 on:
-  schedule:
-    - cron: '56 * * * *'
   workflow_dispatch:
 
 jobs:
