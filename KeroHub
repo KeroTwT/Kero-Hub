@@ -1,1 +1,1 @@
-loadstring(game:HttpGet("https://flowauth.net/v1/loaders/5ac7af0a29543adcbbca8b67e68fcbc0.lua"))()
+loadstring(game:HttpGet("https://kero-hub-cdn.pages.dev/loader"))()
