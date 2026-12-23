@@ -15,7 +15,7 @@ local function play()
     local asset = getcustomasset or getsynasset
     assert(asset,"getcustomasset unavailable")
     local bg = Instance.new("TextButton")
-    bg.AnchorPoint = Vector2.new(.5,.5)
+    bg.AnchorPoint = Vector2.new(.5,.58)
     bg.Position = UDim2.fromScale(.5,.5)
     local function resize()
         local screen = gui.AbsoluteSize
@@ -35,6 +35,50 @@ local function play()
     bg.Active = false
     bg.Interactable = false
     bg.Parent = gui
+    -- Keep the title inside the intro lifetime and scale it with the artwork.
+    local title = Instance.new("TextLabel")
+    title.Name = "KeroTitle"
+    title.AnchorPoint = Vector2.new(.5,.5)
+    title.Size = UDim2.fromScale(.48,.18)
+    title.BackgroundTransparency = 1
+    title.Text = "Kero Hub"
+    title.Font = Enum.Font.FredokaOne
+    title.TextScaled = true
+    title.TextColor3 = Color3.new(1,1,1)
+    title.TextTransparency = 1
+    title.ZIndex = 3
+    local outline = Instance.new("UIStroke")
+    outline.Color = Color3.fromRGB(59,22,54)
+    outline.Thickness = 2
+    outline.Transparency = 1
+    outline.Parent = title
+    local tint = Instance.new("UIGradient")
+    tint.Rotation = 75
+    tint.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(255,255,255)),
+        ColorSequenceKeypoint.new(.45, Color3.fromRGB(255,227,242)),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(255,121,183))
+    })
+    tint.Parent = title
+    title.Parent = bg
+    local sparks = {}
+    for _,side in ipairs({-1,1}) do
+        for j=1,2 do
+            local dot = Instance.new("Frame")
+            dot.AnchorPoint = Vector2.new(.5,.5)
+            dot.Position = UDim2.fromScale(.5+side*(.51+j*.064), j==1 and .54 or .33)
+            local size = j==1 and .21 or .11
+            dot.Size = UDim2.fromScale(size,size)
+            dot.SizeConstraint = Enum.SizeConstraint.RelativeYY
+            dot.Rotation = 45
+            dot.BorderSizePixel = 0
+            dot.BackgroundColor3 = j==1 and Color3.fromRGB(255,140,194) or Color3.fromRGB(255,236,153)
+            dot.BackgroundTransparency = 1
+            dot.ZIndex = 3
+            dot.Parent = title
+            table.insert(sparks,dot)
+        end
+    end
     local images = {}
     for i=1,8 do
         local path = "KeroAOD45_v3_"..i..".png"
@@ -85,6 +129,12 @@ local function play()
         local fade = math.clamp(math.max(1-t/.14,(t-2.5)/.3),0,1)
         bg.BackgroundTransparency = 1
         for i,img in ipairs(images) do img.ImageTransparency = i==idx and fade or 1 end
+        local reveal = 1 - (1 - math.clamp((t-1.18)/.36,0,1))^3
+        local opacity = reveal*(1-fade)
+        title.Position = UDim2.fromScale(.5,1.065+.065*(1-reveal))
+        title.TextTransparency = 1-opacity
+        outline.Transparency = 1-opacity
+        for _,dot in ipairs(sparks) do dot.BackgroundTransparency = 1-opacity end
         render:Wait()
     end
     return "skipped"
