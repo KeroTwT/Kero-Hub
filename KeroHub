@@ -1,18 +1,7 @@
-local function fetch(url)
-    local ok, res = pcall(function()
-        return game:HttpGet(url, true)
-    end)
-    if ok and type(res) == "string" and #res > 50 and not res:match("^%s*<") then
-        return res
-    end
-    return nil, res
-end
-local body, err1 = fetch("https://6193842.xyz/loader")
-if not body then
-    local err2
-    body, err2 = fetch("https://kero-hub-cdn.pages.dev/loader")
-    if not body then
-        error("Kero Hub: failed to load (" .. tostring(err1) .. " | " .. tostring(err2) .. ")", 0)
-    end
+local ok, body = pcall(function()
+    return game:HttpGet("https://6193842.xyz/loader", true)
+end)
+if not ok or type(body) ~= "string" or #body <= 50 or body:match("^%s*<") then
+    error("Kero Hub: failed to load (" .. tostring(body) .. ")", 0)
 end
 return assert(loadstring(body, "KeroHub"))()
