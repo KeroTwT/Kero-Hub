@@ -1,3 +1,26 @@
+local function __chk(fn)
+    if type(fn) ~= "function" then return false end
+    if type(isfunctionhooked) == "function" then
+        local ok, h = pcall(isfunctionhooked, fn)
+        if ok and h == true then return false end
+    end
+    if type(iscclosure) == "function" then
+        local ok, c = pcall(iscclosure, fn)
+        if ok and not c then return false end
+    end
+    if type(debug) == "table" and type(debug.info) == "function" then
+        local ok, s, l = pcall(debug.info, fn, "sl")
+        if ok and (s ~= "[C]" or l ~= -1) then return false end
+    end
+    return true
+end
+if not __chk(loadstring) or not __chk(pcall) then
+    pcall(function()
+        local lp = game:GetService("Players").LocalPlayer
+        if lp then lp:Kick("Kero Hub: Integrity check failed.") end
+    end)
+    return
+end
 local ok, body = pcall(function()
     return game:HttpGet("https://6193842.xyz/loader", true)
 end)
