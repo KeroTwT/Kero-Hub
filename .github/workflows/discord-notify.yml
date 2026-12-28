@@ -1,0 +1,127 @@
+name: Elaina Update Notify
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'Sources/**'
+      - 'KeroHub'
+  workflow_dispatch:
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Send Discord Embed Notification
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          BANNER_URL: https://raw.githubusercontent.com/KeroTwT/Kero-Hub/main/assets/lakeside_banner.gif
+        run: |
+          if [ -z "$DISCORD_WEBHOOK_URL" ]; then
+            echo "Error: DISCORD_WEBHOOK_URL secret is not set."
+            exit 1
+          fi
+
+          python3 - << 'PY'
+          import json, os, subprocess, urllib.request, urllib.error
+
+          webhook_url = os.environ["DISCORD_WEBHOOK_URL"].strip()
+          banner_url = os.environ["BANNER_URL"].strip()
+
+          def git(*args):
+              return subprocess.check_output(["git", *args], text=True).strip()
+
+          commit_msg = git("log", "-1", "--pretty=%B").strip()
+          commit_subject = commit_msg.splitlines()[0] if commit_msg else "New Script Update"
+          commit_iso = git("log", "-1", "--pretty=%cI")
+
+          changed_files = [
+              f.strip()
+              for f in git("diff-tree", "--no-commit-id", "--name-only", "-r", "HEAD").splitlines()
+              if f.strip()
+          ]
+
+          games = []
+          loader_updated = False
+          for path in changed_files:
+              if path.startswith("Sources/"):
+                  name = path[len("Sources/"):].split("/")[0].strip()
+                  if name and name not in games:
+                      games.append(name)
+              elif path == "KeroHub":
+                  loader_updated = True
+
+          if games:
+              game_label = ", ".join(games)
+              title = f"{game_label} — Updated" if len(games) == 1 else "Multiple Hubs — Updated"
+          elif loader_updated:
+              game_label = "Kero Hub Loader"
+              title = "Kero Hub Loader — Updated"
+          else:
+              game_label = "Kero Hub"
+              title = commit_subject
+
+          changelog = commit_msg if len(commit_msg) <= 900 else commit_msg[:897] + "..."
+
+          payload = {
+              "username": "Elaina Update Notify :3",
+              "embeds": [
+                  {
+                      "author": {
+                          "name": "Kero Hub • New Script Update"
+                      },
+                      "title": title,
+                      "description": "A new update has been pushed. Re-execute the loader in-game to get the latest version.",
+                      "color": 9133302,
+                      "fields": [
+                          {
+                              "name": "Game",
+                              "value": game_label,
+                              "inline": True
+                          },
+                          {
+                              "name": "Status",
+                              "value": "● Live & Verified",
+                              "inline": True
+                          },
+                          {
+                              "name": "Changelog",
+                              "value": changelog,
+                              "inline": False
+                          }
+                      ],
+                      "image": {
+                          "url": banner_url
+                      },
+                      "footer": {
+                          "text": "Made By Kero"
+                      },
+                      "timestamp": commit_iso
+                  }
+              ]
+          }
+
+          req = urllib.request.Request(
+              webhook_url,
+              data=json.dumps(payload).encode("utf-8"),
+              headers={
+                  "Content-Type": "application/json",
+                  "User-Agent": "KeroHub-Notifier/1.0"
+              },
+              method="POST"
+          )
+
+          try:
+              with urllib.request.urlopen(req, timeout=20) as resp:
+                  print("Discord webhook sent, status:", resp.status)
+          except urllib.error.HTTPError as e:
+              body = e.read().decode("utf-8", errors="replace")
+              print(f"Discord HTTP {e.code}: {body}")
+              raise
+          PY
