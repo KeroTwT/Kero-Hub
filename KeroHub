@@ -1,9 +1,10 @@
 local __e = (type(getgenv) == "function" and getgenv()) or _G
+local __sh = type(shared) == "table" and shared or __e
 local __KERO_URL = "https://raw.githubusercontent.com/KeroTwT/Kero-Hub/main/KeroHub"
 local __FLOW_URL = "https://flowauth.net/v1/loaders/8758307fa0a2294ed1498a238d00cbc0.lua"
 
 local function __installQueueGuard()
-    if __e.__KeroQueueGuardV2 then return end
+    if __e.__KeroQueueGuardV2 or __sh.__KeroQueueGuardV2 then return end
     local __wrappedSet = {}
     local function __wrapFn(fn)
         if type(fn) ~= "function" or __wrappedSet[fn] then return fn end
@@ -15,8 +16,9 @@ local function __installQueueGuard()
                 or code:find("6193842.xyz/loader", 1, true)
                 or code:find("kero-hub-cdn.pages.dev", 1, true)
             ) then
-                if __e.__KeroTpQueued then return end
+                if __e.__KeroTpQueued or __sh.__KeroTpQueued then return end
                 __e.__KeroTpQueued = true
+                __sh.__KeroTpQueued = true
                 local __s = code:gsub("https://6193842%.xyz/loader", __KERO_URL)
                 __s = __s:gsub("https://kero%-hub%-cdn%.pages%.dev/loader", __KERO_URL)
                 local __gid = tonumber(game.GameId) or 0
@@ -24,17 +26,19 @@ local function __installQueueGuard()
                 while __s:find("]" .. __eq .. "]", 1, true) do __eq = __eq .. "=" end
                 local __payload = table.concat({
                     'local __e=(type(getgenv)=="function"and getgenv())or _G',
+                    'local __sh=type(shared)=="table"and shared or __e',
                     'local __co=coroutine.running()',
                     'local __gid=' .. tostring(__gid),
                     'if __gid>0 and game.GameId~=0 and game.GameId~=__gid then return end',
-                    'local __now=os.clock()',
-                    'local __g=__e.__KeroExecGuard',
-                    'if type(__g)=="table"then',
-                    ' if __g.busy and __g.owner~=__co and(__now-(__g.at or 0))<45 then return end',
-                    ' if __g.done and(__now-(__g.doneAt or 0))<20 then return end',
-                    'end',
-                    '__g={busy=true,at=__now,owner=__co,done=false}',
-                    '__e.__KeroExecGuard=__g',
+                    'local function __blk()',
+                    ' local n=os.clock()',
+                    ' for _,t in ipairs({__e,__sh})do local g=t.__KeroExecGuard;if type(g)=="table"then if g.busy and g.owner~=__co and(n-(g.at or 0))<60 then return true end;if g.done and(g.active==true or(n-(g.doneAt or 0))<25)then return true end end end',
+                    ' return false end',
+                    'if __blk()then return end',
+                    'task.wait(0.45)',
+                    'if __blk()then return end',
+                    'local __g={busy=true,at=os.clock(),owner=__co,done=false,active=false}',
+                    '__e.__KeroExecGuard=__g;__sh.__KeroExecGuard=__g',
                     'if __gid>0 and game.GameId==0 then',
                     ' if not game:IsLoaded()then game.Loaded:Wait()end',
                     ' if game.GameId~=__gid then __g.busy=false;return end',
@@ -75,22 +79,35 @@ local function __installQueueGuard()
         pcall(function() __e.fluxus.queue_on_teleport = __wrapFn(__e.fluxus.queue_on_teleport) end)
     end
     __e.__KeroQueueGuardV2 = true
+    __sh.__KeroQueueGuardV2 = true
 end
 
 __installQueueGuard()
 
 local __co = coroutine.running()
 local __now = os.clock()
-local __g = __e.__KeroExecGuard
-if type(__g) == "table" then
-    if __g.busy and __g.owner ~= __co and (__now - (__g.at or 0)) < 45 then return end
-    if __g.done and (__now - (__g.doneAt or 0)) < 20 then return end
+for _, __t in ipairs({ __e, __sh }) do
+    local __cg = __t.__KeroExecGuard
+    if type(__cg) == "table" then
+        if __cg.busy and __cg.owner ~= __co and (__now - (__cg.at or 0)) < 60 then return end
+        if __cg.done and (__now - (__cg.doneAt or 0)) < 25 then return end
+    end
 end
+local __g = __e.__KeroExecGuard
 local __own = not (type(__g) == "table" and __g.busy and __g.owner == __co)
 if __own then
-    __g = { busy = true, at = __now, owner = __co, done = false }
+    __g = { busy = true, at = __now, owner = __co, done = false, active = false }
     __e.__KeroExecGuard = __g
+    __sh.__KeroExecGuard = __g
 end
+
+pcall(function()
+    game:GetService("StarterGui"):SetCore("SendNotification", {
+        Title = "Kero Hub",
+        Text = "Authenticating & loading protected build... Please wait (do not execute twice).",
+        Duration = 6,
+    })
+end)
 
 local __ok, __res = pcall(function()
     return loadstring(game:HttpGet(__FLOW_URL))()
