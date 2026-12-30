@@ -1,7 +1,10 @@
 local __e = (type(getgenv) == "function" and getgenv()) or _G
 local __sh = type(shared) == "table" and shared or __e
 local __KERO_URL = "https://raw.githubusercontent.com/KeroTwT/Kero-Hub/main/KeroHub"
-local __FLOW_URL = "https://flowauth.net/v1/loaders/8758307fa0a2294ed1498a238d00cbc0.lua"
+local __pid = tonumber(game.PlaceId) or 0
+local __FLOW_URL = (__pid == 93712201161812 and "https://flowauth.net/v1/loaders/bb56d622e5e703deaa181945ddd72ca9.lua")
+    or (__pid == 131703399727686 and "https://flowauth.net/v1/loaders/49f15cad247a94234583b3e7dfbec2a3.lua")
+    or "https://flowauth.net/v1/loaders/8758307fa0a2294ed1498a238d00cbc0.lua"
 
 local function __installQueueGuard()
     if __e.__KeroQueueGuardV2 or __sh.__KeroQueueGuardV2 then return end
