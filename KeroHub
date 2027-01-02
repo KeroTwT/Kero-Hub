@@ -1,6 +1,9 @@
 local __e = (type(getgenv) == "function" and getgenv()) or _G
 local __sh = type(shared) == "table" and shared or __e
-local __URL = "https://kero-free-cdn.pages.dev/loader.lua"
+local __URLS = {
+    "https://cdn.6193842.xyz/loader.lua",
+    "https://kero-free-cdn.pages.dev/loader.lua",
+}
 
 local __co = coroutine.running()
 local __now = os.clock()
@@ -32,8 +35,16 @@ end)
 
 local __ran = false
 local __ok, __res = pcall(function()
-    local __src = game:HttpGet(__URL, true)
-    assert(type(__src) == "string" and #__src > 50, "Failed to fetch Kero Hub loader.")
+    local __src, __lastErr
+    for _, __u in ipairs(__URLS) do
+        local __fok, __body = pcall(function() return game:HttpGet(__u, true) end)
+        if __fok and type(__body) == "string" and #__body > 50 and not __body:match("^%s*<") then
+            __src = __body
+            break
+        end
+        __lastErr = __fok and "Invalid loader response." or __body
+    end
+    assert(type(__src) == "string" and #__src > 50, tostring(__lastErr or "Failed to fetch Kero Hub loader."))
     local __fn, __err = loadstring(__src, "KeroHub")
     assert(type(__fn) == "function", tostring(__err or "Failed to compile loader."))
     __ran = true
