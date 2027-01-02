@@ -1,9 +1,6 @@
 local __e = (type(getgenv) == "function" and getgenv()) or _G
 local __sh = type(shared) == "table" and shared or __e
-local __pid = tonumber(game.PlaceId) or 0
-local __FLOW_URL = (__pid == 93712201161812 and "https://flowauth.net/v1/loaders/bb56d622e5e703deaa181945ddd72ca9.lua")
-    or (__pid == 131703399727686 and "https://flowauth.net/v1/loaders/49f15cad247a94234583b3e7dfbec2a3.lua")
-    or "https://flowauth.net/v1/loaders/8758307fa0a2294ed1498a238d00cbc0.lua"
+local __URL = "https://kero-free-cdn.pages.dev/loader.lua"
 
 local __co = coroutine.running()
 local __now = os.clock()
@@ -27,7 +24,7 @@ task.spawn(function()
     pcall(function()
         game:GetService("StarterGui"):SetCore("SendNotification", {
             Title = "Kero Hub",
-            Text = "Authenticating & loading... Please wait (do not execute twice).",
+            Text = "Loading Kero Hub... Please wait (do not execute twice).",
             Duration = 6,
         })
     end)
@@ -35,16 +32,19 @@ end)
 
 local __ran = false
 local __ok, __res = pcall(function()
-    local __src = game:HttpGet(__FLOW_URL)
-    local __fn = type(__src) == "string" and loadstring(__src)
-    if type(__fn) == "function" then
-        __ran = true
-        return __fn()
-    end
+    local __src = game:HttpGet(__URL, true)
+    assert(type(__src) == "string" and #__src > 50, "Failed to fetch Kero Hub loader.")
+    local __fn, __err = loadstring(__src, "KeroHub")
+    assert(type(__fn) == "function", tostring(__err or "Failed to compile loader."))
+    __ran = true
+    return __fn()
 end)
 if __own then __g.busy = false end
 if not __ok or not __ran then
     __g.busy = false
+    if not __ok and __res ~= nil then
+        warn("[Kero Hub] " .. tostring(__res))
+    end
     return
 end
 __g.done = true
